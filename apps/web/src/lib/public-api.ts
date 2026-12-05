@@ -134,6 +134,24 @@ export function agentAccountFromUaid(uaid?: string): string | null {
   return m ? m[1] : null;
 }
 
+export type BondStatus = { canTest: boolean; sentence: string };
+
+/**
+ * What the on-chain bond means for the tester. Mirrors `CampaignEscrow.hasBond`: a session or report needs at least
+ * one slash's worth (0.10 USDC) in the bond.
+ */
+export function bondStatus(bondUsdc: number, fees: { bondUsdc: number; slashUsdc: number }): BondStatus {
+  const slashesLeft = Math.floor((bondUsdc + 1e-9) / fees.slashUsdc);
+  if (bondUsdc <= 0)
+    return { canTest: false, sentence: `No bond yet. Sessions are refused until you stake the ${fmtUsdc(fees.bondUsdc)} bond.` };
+  if (slashesLeft < 1)
+    return { canTest: false, sentence: `Your bond is ${fmtUsdc(bondUsdc)}, below the ${fmtUsdc(fees.slashUsdc)} a session needs. Top it up to keep testing.` };
+  return {
+    canTest: true,
+    sentence: `Your bond is ${fmtUsdc(bondUsdc)}. You can start sessions; it covers ${slashesLeft} ${slashesLeft === 1 ? "report" : "reports"} the agent cannot reproduce.`,
+  };
+}
+
 // ---------------------------------------------------------------- validation
 
 export const isHederaAccountId = (s: string) => /^0\.0\.\d{1,12}$/.test(s.trim());

@@ -4,6 +4,7 @@ import {
   agentAccountFromUaid,
   appLabel,
   bondsCallData,
+  bondStatus,
   booksSentence,
   budgetLeft,
   describeEntry,
@@ -144,6 +145,14 @@ test("validation and labels", () => {
 test("agentAccountFromUaid reads the account out of the agent id", () => {
   assert.equal(agentAccountFromUaid("uaid:aid:97;uid=verifier;registry=qa-init;nativeId=hedera:mainnet:0.0.10978013"), "0.0.10978013");
   assert.equal(agentAccountFromUaid(undefined), null);
+});
+
+test("bondStatus follows the contract's rule: at least one slash's worth to test", () => {
+  const fees = { bondUsdc: 0.5, slashUsdc: 0.1 };
+  assert.deepEqual(bondStatus(0.4, fees), { canTest: true, sentence: "Your bond is 0.40 USDC. You can start sessions; it covers 4 reports the agent cannot reproduce." });
+  assert.equal(bondStatus(0.1, fees).canTest, true);
+  assert.equal(bondStatus(0.05, fees).canTest, false);
+  assert.match(bondStatus(0, fees).sentence, /^No bond yet/);
 });
 
 test("bond reads: call data and the contract's micro-USDC result", () => {
