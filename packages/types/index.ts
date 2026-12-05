@@ -1,7 +1,8 @@
 // Shared types: the contract between the dashboard, the tester package, the API and the agent.
 // Mirrors the "API contract" section of the PRD. Change both together.
 
-export type Verdict = 'PENDING' | 'REPRODUCED' | 'NOT_REPRODUCED' | 'INCONCLUSIVE';
+export type Verdict = 'PENDING' | 'REPRODUCED' | 'NOT_REPRODUCED' | 'INCONCLUSIVE' | 'DUPLICATE';
+export type SessionVerdict = 'ACCEPTED' | 'REJECTED'; // participation reward review
 export type Severity = 'low' | 'medium' | 'high';
 
 export type Campaign = {
@@ -12,7 +13,7 @@ export type Campaign = {
   spentUsdc: number;
   payouts: { session: number; bug: Record<Severity, number> };
   endsAt: string; // ISO
-  escrowContractId?: string; // Hedera contract id, e.g. 0.0.123
+  chainCampaignId: number; // campaign id inside CampaignEscrow
 };
 
 export type Tester = {
@@ -31,7 +32,7 @@ export type Session = {
   startedAt: string;
   endedAt?: string;
   eventCount: number;
-  verdict?: Verdict; // consumer-session review
+  verdict?: SessionVerdict; // set after the session ends
 };
 
 export type BugReport = {
@@ -43,14 +44,22 @@ export type BugReport = {
   verdict: Verdict;
   severity?: Severity;
   reason?: string;
-  evidence?: { screenshotUrl: string; steps: string[]; consoleErrors: string[] };
+  evidence?: {
+    timeline: string[]; // what the tester did, as the agent read it
+    steps: { action: string; selector?: string; url?: string; value?: string }[]; // what the agent replayed
+    runLog: string[]; errors: string[]; testerErrors: string[]; failedRequests: string[];
+    visible: string; finalUrl: string; expect: string;
+  };
+  screenshotUrl?: string; // relative to the API: the agent's final screen
+  duplicateOf?: string; // report id already paid for the same bug
+  reviewedBy?: 'agent' | 'developer';
   payoutTx?: string; // Hedera transaction id
   hcsSeq?: number; // sequence number on the verdicts topic
 };
 
 export type LedgerEntry = {
   at: string;
-  kind: 'FEE' | 'PAYOUT' | 'SLASH' | 'REFUND' | 'LLM_COST' | 'COMPUTE_COST';
+  kind: 'FEE' | 'PAYOUT' | 'SLASH' | 'REFUND' | 'LLM_COST' | 'GAS_COST' | 'COMPUTE_COST';
   amountUsd: number;
   txId?: string;
   hcsSeq?: number;
@@ -72,9 +81,25 @@ export type EventBatchReq = {
 export type CreateReportReq = { sessionId: string; title: string; expected: string; actual: string; atTimestamp: number };
 export type CreateReportRes = { reportId: string };
 
+// Flow: developer approves USDC and calls CampaignEscrow.createCampaign(budget, duration) from their wallet,
+// reads the new id (campaignCount), then registers it here. Budget and end time are read from the chain.
 export type CreateCampaignReq = {
   appUrl: string;
+  developerAccountId: string; // must be the account that funded the on-chain campaign
+  chainCampaignId: number;
   testAccount?: { username: string; password: string };
   payouts: Campaign['payouts'];
   endsAt: string;
 };
+
+export type CreateCampaignRes = Campaign & { devToken: string }; // shown once; send as x-dev-token on developer calls
+
+// Developer decision on an INCONCLUSIVE report (header x-dev-token). REPRODUCED pays, NOT_REPRODUCED slashes the bond.
+export type ReviewReportReq = { decision: 'REPRODUCED' | 'NOT_REPRODUCED'; severity?: Severity; note?: string };
+
+export type AgentInfo = {
+  network: 'testnet' | 'mainnet'; escrowContractId: string; usdcTokenId: string;
+  verdictsTopicId: string; ledgerTopicId: string; agentProfileTopicId?: string; uaid?: string; // HCS-14 Universal Agent ID
+  fees: { payoutFeeRate: number; reportFeeUsdc: number; bondUsdc: number; slashUsdc: number };
+};
+export type AgentPnl = { revenueUsd: number; costsUsd: number; profitUsd: number; paidToTestersUsd: number; reportsVerified: number };

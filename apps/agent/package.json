@@ -9,6 +9,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
     "@hashgraph/sdk": "^2.81.0",
+    "@hashgraphonline/standards-sdk": "^0.1.192",
     "@qa-init/db": "workspace:*",
     "@qa-init/hedera": "workspace:*",
     "dotenv": "^18.0.10",

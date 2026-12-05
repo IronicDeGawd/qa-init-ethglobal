@@ -1,33 +1,68 @@
 <!doctype html>
 <html>
-<head><meta charset="utf-8"><title>Demo shop (planted bug)</title></head>
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sticker Shop — qa-init demo app</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    nav a { margin-right: 1rem; } .item { display: flex; justify-content: space-between; align-items: center; padding: .5rem 0; border-bottom: 1px solid #eee; }
+    button { padding: .35rem .8rem; cursor: pointer; } input { padding: .3rem; } #total { font-weight: 600; } .ok { color: green; }
+  </style>
+</head>
 <body>
-  <h1>Demo shop</h1>
-  <label>Coupon <input id="coupon" placeholder="code"></label>
-  <div>
-    <span>Sticker pack $4</span>
-    <button id="add">Add to cart</button>
-  </div>
-  <p>Items: <span id="count">0</span></p>
-  <button id="checkout">Checkout</button>
-  <p id="total"></p>
+  <nav><a href="#shop" id="nav-shop">Shop</a><a href="#about" id="nav-about">About</a><a href="#newsletter" id="nav-news">Newsletter</a></nav>
+
+  <section id="shop">
+    <h1>Sticker Shop</h1>
+    <input id="search" placeholder="Search stickers">
+    <div id="items">
+      <div class="item" data-name="sticker pack"><span>Sticker pack — $4</span><button id="add" data-price="4">Add to cart</button></div>
+      <div class="item" data-name="holo sticker"><span>Holo sticker — $6</span><button id="add-holo" data-price="6">Add holo</button></div>
+      <div class="item" data-name="laptop skin"><span>Laptop skin — $12</span><button id="add-skin" data-price="12">Add skin</button></div>
+    </div>
+    <p>Items: <span id="count">0</span> <button id="clear">Clear cart</button></p>
+    <label>Coupon <input id="coupon" placeholder="code"></label>
+    <p><button id="checkout">Checkout</button></p>
+    <p id="total"></p>
+  </section>
+
+  <section id="about" hidden><h2>About</h2><p>We sell stickers. This page exists so testers have somewhere to wander.</p></section>
+
+  <section id="newsletter" hidden>
+    <h2>Newsletter</h2>
+    <input id="email" placeholder="you@example.com"> <button id="subscribe">Subscribe</button>
+    <p id="news-msg"></p>
+  </section>
+
   <script>
-    // PLANTED BUG: with 3+ items and any coupon, checkout reads a missing
-    // discount entry and throws, leaving the total empty.
-    const discounts = { SAVE10: 0.1 };
-    let items = 0;
-    document.getElementById('add').onclick = () => {
-      items += 1;
-      document.getElementById('count').textContent = items;
+    // PLANTED BUG: with 3+ items and a coupon that isn't in the table, checkout reads a
+    // missing discount entry and throws, leaving the total empty.
+    const discounts = { SAVE10: { rate: 0.1 } };
+    let cart = [];
+    const $ = (id) => document.getElementById(id);
+    const render = () => { $('count').textContent = cart.length; };
+    document.querySelectorAll('#items button').forEach((b) => b.onclick = () => { cart.push(Number(b.dataset.price)); render(); });
+    $('clear').onclick = () => { cart = []; render(); $('total').textContent = ''; };
+    $('search').oninput = () => {
+      const t = $('search').value.toLowerCase();
+      document.querySelectorAll('.item').forEach((el) => { el.hidden = !el.dataset.name.includes(t); });
     };
-    document.getElementById('checkout').onclick = () => {
-      const code = document.getElementById('coupon').value.trim();
-      let total = items * 4;
-      if (code && items >= 3) {
-        total = total * (1 - discounts[code].rate); // throws for unknown codes
-      }
-      document.getElementById('total').textContent = 'Total: $' + total;
+    $('checkout').onclick = () => {
+      const code = $('coupon').value.trim();
+      let total = cart.reduce((a, b) => a + b, 0);
+      if (code && cart.length >= 3) total = total * (1 - discounts[code].rate); // throws for unknown codes
+      $('total').textContent = 'Total: $' + total.toFixed(2);
     };
+    $('subscribe').onclick = () => {
+      const ok = /.+@.+\..+/.test($('email').value);
+      $('news-msg').textContent = ok ? 'Subscribed!' : 'Please enter a valid email';
+      $('news-msg').className = ok ? 'ok' : '';
+    };
+    const route = () => {
+      const h = location.hash.replace('#', '') || 'shop';
+      ['shop', 'about', 'newsletter'].forEach((s) => { $(s).hidden = s !== h; });
+    };
+    window.onhashchange = route; route();
   </script>
 </body>
 </html>

@@ -76,7 +76,8 @@ async function replay(browser, appUrl, steps) {
     const visible = (await page.locator('body').innerText().catch(() => '')).slice(0, 2000);
     const fields = await page.$$eval('input,select,textarea', (els) => els.slice(0, 30).map((e) => ({
       name: e.name || e.id || e.placeholder || e.tagName.toLowerCase(), value: e.type === 'password' ? '***' : e.value })));
-    return { runLog, errors, failedRequests, visible, fields, finalUrl: page.url() };
+    const screenshot = (await page.screenshot({ type: 'png' }).catch(() => null))?.toString('base64') ?? null;
+    return { runLog, errors, failedRequests, visible, fields, finalUrl: page.url(), screenshot };
   } finally { await ctx.close(); }
 }
 
@@ -103,7 +104,7 @@ export async function verifyReport({ browser, appUrl, events, consoleErrors = []
   const { steps = [], expect = '' } = json(plan.text);
 
   // 2. Replay in the agent's own browser on the normal URL
-  const seen = await replay(browser, appUrl, steps);
+  const { screenshot, ...seen } = await replay(browser, appUrl, steps);
 
   // 3. Haiku: verdict + severity from the agent's own observations
   const judge = await ask('fast',
@@ -126,6 +127,35 @@ export async function verifyReport({ browser, appUrl, events, consoleErrors = []
     verdict, severity, reason: String(v.reason || '').slice(0, 300),
     evidence: { timeline: timeline.slice(0, 60), steps, expect, ...seen, visible: seen.visible.slice(0, 600), testerErrors: consoleErrors.slice(0, 10),
       models: [plan.model, judge.model] },
+    screenshot, expect,
     llmCostUsd: plan.costUsd + judge.costUsd,
   };
+}
+
+/** Is this verified bug the same as one already paid in the campaign? */
+export async function findDuplicate(report, expect, priors) {
+  if (!priors.length) return { duplicateOf: null, costUsd: 0 };
+  const r = await ask('fast',
+    'You decide whether a newly verified bug is the same underlying bug as one already paid for in this campaign. Same bug = same root cause and same symptom, even if worded differently or reached by slightly different steps. Reply with JSON only.',
+    `New bug:\nTitle: ${report.title}\nActual: ${report.actual}\nObserved: ${expect}\n\nAlready paid:\n${priors.map((p) => `[${p.id}] ${p.title} — ${p.actual} — ${p.reason ?? ''}`).join('\n')}\n\nReturn {"duplicateOf":"<id>"|null,"reason":"one short sentence"}`,
+    300);
+  const v = json(r.text);
+  return { duplicateOf: priors.some((p) => p.id === v.duplicateOf) ? v.duplicateOf : null, reason: v.reason, costUsd: r.costUsd };
+}
+
+/** Paid-session check: did the tester genuinely explore the app (not idle, not click-spam)? */
+export async function reviewSession(events, appUrl) {
+  const timeline = compactSession(events, appUrl);
+  const ts = events.map((e) => e.timestamp).filter(Boolean);
+  const seconds = ts.length ? (Math.max(...ts) - Math.min(...ts)) / 1000 : 0;
+  const distinct = new Set(timeline).size;
+  if (timeline.length < 10 || seconds < 60 || distinct < 6) {
+    return { accepted: false, reason: `too little activity (${timeline.length} actions, ${distinct} distinct, ${Math.round(seconds)}s)`, costUsd: 0, stats: { actions: timeline.length, distinct, seconds } };
+  }
+  const r = await ask('fast',
+    'You review a tester session on a web app for a small participation payout. Accept if it looks like genuine exploration (varied pages, forms, flows). Reject if it is idle, repetitive click-spam, or scripted noise. Reply with JSON only.',
+    `App: ${appUrl}\nDuration: ${Math.round(seconds)}s\nActions:\n${timeline.slice(0, 80).map((t, i) => `${i + 1}. ${t}`).join('\n')}\n\nReturn {"accepted":true|false,"reason":"one short sentence"}`,
+    300);
+  const v = json(r.text);
+  return { accepted: v.accepted === true, reason: String(v.reason || ''), costUsd: r.costUsd, stats: { actions: timeline.length, distinct, seconds } };
 }
