@@ -17,7 +17,7 @@ import {
   AccountBalanceQuery, TopicCreateTransaction, TopicMessageSubmitTransaction,
 } from '@hashgraph/sdk';
 
-dotenv.config({ path: path.join(os.homedir(), '.tester-agent', '.env') });
+dotenv.config({ path: path.join(os.homedir(), '.qa-init', '.env') });
 const net = process.env.HEDERA_NETWORK || 'testnet';
 if (net !== 'testnet') throw new Error('spike runs on testnet only');
 const mirror = 'https://testnet.mirrornode.hedera.com/api/v1';
@@ -94,7 +94,7 @@ await sleep(35_000);
 step('refundedAmount (expect 45000000)', await call('refundedAmount'));
 
 // 6. HCS round trip
-const topicId = (await (await new TopicCreateTransaction().setTopicMemo('tester-agent spike verdicts')
+const topicId = (await (await new TopicCreateTransaction().setTopicMemo('qa-init spike verdicts')
   .execute(client)).getReceipt(client)).topicId;
 await (await new TopicMessageSubmitTransaction().setTopicId(topicId)
   .setMessage(JSON.stringify({ v: 1, report: 'spike-1', verdict: 'REPRODUCED' })).execute(client)).getReceipt(client);

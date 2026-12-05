@@ -1,6 +1,8 @@
-# Tester Agent (working name)
+# qa-init
 
-> 99% of hackathon projects die untested. We get them used and tested, and we only pay for proof.
+> Real testers. AI-verified bugs. Paid only for proof.
+>
+> 99% of hackathon projects die untested. `npx qa-init` gets yours used and tested, and we only pay for bugs our agent can prove.
 
 Built for **ETHGlobal Agentic Markets (Dec 2026)**, targeting Hedera's **Most Profitable Agent** track.
 
@@ -33,4 +35,4 @@ Built for **ETHGlobal Agentic Markets (Dec 2026)**, targeting Hedera's **Most Pr
 
 ## Setup
 
-Secrets live in `~/.tester-agent/.env` (never committed). See `.env.example`.
+Secrets live in `~/.qa-init/.env` (never committed). See `.env.example`.

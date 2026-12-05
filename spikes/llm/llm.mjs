@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
 
-dotenv.config({ path: path.join(os.homedir(), '.tester-agent', '.env'), quiet: true });
+dotenv.config({ path: path.join(os.homedir(), '.qa-init', '.env'), quiet: true });
 
 const MODELS = { fast: process.env.LLM_MODEL_FAST || 'claude-haiku-5-5', strong: process.env.LLM_MODEL_STRONG || 'claude-sonnet-5-5' };
 const BUDGET = Number(process.env.LLM_BUDGET_USD || 50);
@@ -15,7 +15,7 @@ const PRICE = {
   [MODELS.fast]: { in: Number(process.env.PRICE_FAST_IN || 2), out: Number(process.env.PRICE_FAST_OUT || 10) },
   [MODELS.strong]: { in: Number(process.env.PRICE_STRONG_IN || 6), out: Number(process.env.PRICE_STRONG_OUT || 30) },
 };
-const LEDGER = path.join(os.homedir(), '.tester-agent', 'llm-spend.json');
+const LEDGER = path.join(os.homedir(), '.qa-init', 'llm-spend.json');
 const client = new Anthropic({ apiKey: process.env.CLAUDE_ANTHROPIC_KEY });
 
 async function spent() {
