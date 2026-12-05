@@ -41,3 +41,4 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - Separate mainnet API (port 18791) + agent + DB `qa_init_mainnet`; testnet stack keeps running for tests.
 - First real campaign: **9/9**. Real bug paid 1.5 USDC, fake report slashed, both verdicts on HCS. Treasury +$0.35, agent costs $0.05, profit $0.30. Log: `progress/runs/mainnet-campaign_2026-12-05_1801.json`.
 - **Phase 2 exit check passed.**
+- 18:36 check: HIP-1215 auto-refund ran on mainnet. Campaign #1 Ended, 1.25 USDC returned to the developer, float cost ~0.10 HBAR. Full mainnet lifecycle (fund → verify → pay/slash → HCS → refund) proven.

@@ -38,7 +38,7 @@ Deploy cost ≈ 49 HBAR (~$2.2): bytecode upload ~22 HBAR + create 26 HBAR (4M g
 ([tx](https://hashscan.io/mainnet/transaction/0.0.10978025@1796473935.121537468)); real bug REPRODUCED (high) → paid 1.5 USDC
 ([tx](https://hashscan.io/mainnet/transaction/0.0.10978013@1796473966.901537387)); fake report NOT_REPRODUCED → bond slashed 0.10;
 verdicts on HCS `0.0.10978021` #1, #2. Treasury received $0.35. Agent costs $0.050 (Claude $0.032, gas + HCS $0.019) → profit **$0.30**.
-Demo account keys: `~/.qa-init/mainnet-demo-accounts.json` (0600) for sweeping funds back. Auto-refund of the unspent 1.20 USDC due ~18:31 IST.
+Demo account keys: `~/.qa-init/mainnet-demo-accounts.json` (0600) for sweeping funds back. **Auto-refund confirmed:** at ~18:31 IST the network ran the contract's own scheduled `refund(1)`; campaign status Ended, unspent **1.25 USDC** back on the demo developer (3 − 1.5 payout − 0.25 fees; the slash came from the bond, not the budget). The scheduled call cost the contract ~0.10 HBAR from its float (9.90 HBAR left).
 
 ## Measured costs (testnet, same fee schedule as mainnet)
 
