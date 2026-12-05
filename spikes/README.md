@@ -33,6 +33,20 @@ Result (Dec 5, testnet) — all passed:
 Notes: set client max tx fee to 100 HBAR (token create ~ $1 = ~22 HBAR at today's price);
 read balances from the mirror node (AccountBalanceQuery returned BUSY on testnet).
 
-## llm/ — Bedrock turns a messy session into steps + judges the verdict
+## llm/ — Claude turns a session into steps (no element ids) and judges the verdict
 
-Status: waiting for Bedrock region + model access.
+```
+cd spikes/llm && npm i && node verify.mjs "<bug report>"   # reuses replay/out/session.json
+```
+
+Models: Sonnet (claude-sonnet-5-5) plans steps, Haiku (claude-haiku-5-5) judges. Hard $50 cap in `llm.mjs`
+(conservative prices, ledger in ~/.tester-agent/llm-spend.json).
+
+Result (Dec 5):
+- real report -> REPRODUCED (agent saw the error itself after coupon + 3 adds + checkout)
+- fake report ("count jumps to 2, charges $8") -> NOT_REPRODUCED
+- replay failure (bad selector) -> INCONCLUSIVE, never a false pay
+- per verification: ~$0.015-0.02, ~5-8 s (Sonnet ~2.5-6 s, Haiku ~1-4 s); total spike spend ~$0.10
+
+Lessons: keep repeated clicks when compacting; tell Sonnet the allowed selector forms; give the judge input
+values; define the three verdicts explicitly (replay ran + symptom absent = NOT_REPRODUCED).
