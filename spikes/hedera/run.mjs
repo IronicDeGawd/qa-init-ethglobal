@@ -25,7 +25,8 @@ const operatorId = AccountId.fromString(process.env.HEDERA_OPERATOR_ID);
 const rawKey = process.env.HEDERA_OPERATOR_KEY.trim();
 // Portal gives a DER key (starts with 303); also accept raw hex.
 const operatorKey = rawKey.startsWith('303') ? PrivateKey.fromStringDer(rawKey) : PrivateKey.fromStringECDSA(rawKey);
-const client = Client.forTestnet().setOperator(operatorId, operatorKey);
+const client = Client.forTestnet().setOperator(operatorId, operatorKey)
+  .setDefaultMaxTransactionFee(new Hbar(100)).setDefaultMaxQueryPayment(new Hbar(2));
 
 const results = {};
 const step = (k, v) => { results[k] = v; console.log(`✔ ${k}:`, v); };
@@ -79,8 +80,9 @@ step('fund', await exec('fund', new ContractFunctionParameters().addUint256(50_0
 // 4. agent pays tester 5 sUSD
 step('payout', await exec('payout', new ContractFunctionParameters()
   .addAddress(testerKey.publicKey.toEvmAddress()).addUint256(5_000_000)));
-const testerBal = (await new AccountBalanceQuery().setAccountId(testerId).execute(client)).tokens.get(tokenId);
-step('tester balance after payout (expect 5000000)', testerBal?.toString());
+await sleep(6_000); // mirror node lag
+const tb = await (await fetch(`${mirror}/accounts/${testerId}/tokens?token.id=${tokenId}`)).json();
+step('tester balance after payout (expect 5000000)', String(tb.tokens?.[0]?.balance));
 
 // 5. schedule refund in 20s
 step('scheduleRefund tx', await exec('scheduleRefund', new ContractFunctionParameters()

@@ -24,7 +24,14 @@ Launch Chromium with `--no-proxy-server` on the buildbox.
 cd spikes/hedera && npm i && node run.mjs   # needs ~/.tester-agent/.env
 ```
 
-Status: written, compiles (solc 0.8.39). Waiting for testnet operator account.
+Result (Dec 5, testnet) — all passed:
+- escrow 0.0.11741289 associated the token itself (rc 22)
+- developer approve + fund: SUCCESS; agent payout to tester: SUCCESS (tester balance 5000000)
+- contract scheduled its own refund via HIP-1215 (rc 22); network ran it ~20s later, refunded 45000000
+- HCS topic 0.0.11741304: message submitted and read back from the mirror node
+
+Notes: set client max tx fee to 100 HBAR (token create ~ $1 = ~22 HBAR at today's price);
+read balances from the mirror node (AccountBalanceQuery returned BUSY on testnet).
 
 ## llm/ — Bedrock turns a messy session into steps + judges the verdict
 
