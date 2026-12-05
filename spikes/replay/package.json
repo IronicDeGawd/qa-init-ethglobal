@@ -1,0 +1,1 @@
+{"name":"spike-replay","private":true,"type":"module","dependencies":{"playwright":"^1.65.2","rrweb":"^2.3.1"}}
