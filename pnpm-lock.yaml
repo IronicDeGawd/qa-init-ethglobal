@@ -25,6 +25,9 @@ importers:
       '@qa-init/hedera':
         specifier: workspace:*
         version: link:../../packages/hedera
+      '@qa-init/netguard':
+        specifier: workspace:*
+        version: link:../../packages/netguard
       dotenv:
         specifier: ^18.0.10
         version: 18.0.10
@@ -49,6 +52,9 @@ importers:
       '@qa-init/hedera':
         specifier: workspace:^
         version: link:../../packages/hedera
+      '@qa-init/netguard':
+        specifier: workspace:*
+        version: link:../../packages/netguard
       '@qa-init/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -88,6 +94,8 @@ importers:
       solc:
         specifier: 0.8.39
         version: 0.8.39
+
+  packages/netguard: {}
 
   packages/types: {}
 

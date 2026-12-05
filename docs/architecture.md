@@ -67,7 +67,8 @@ medium = core action fails or wrong result, recoverable; low = setting/preferenc
 
 Public: `GET /health`, `GET /api/agent`, `GET /api/agent/pnl`, `GET /api/campaigns[/:id][/sessions|/reports]`,
 `GET /api/ledger`, `GET /api/testers/:id`, `GET /api/reports/:id/screenshot`.
-Tester: `POST /api/testers`, `POST /api/tester-sessions` (Turnstile + BotD + bond check),
+Tester: `POST /api/testers` (returns `testerKey` once), `POST /api/tester-sessions` (needs `testerKey`; Turnstile + BotD + bond check;
+403 for a tester the agent blocked, e.g. bond withdrawn before a NOT_REPRODUCED verdict),
 `POST /api/tester-sessions/:id/events|end` and `POST /api/reports` (Bearer session token).
 Developer: `POST /api/campaigns` (must be the on-chain funder; returns one-time `devToken`),
 `POST /api/reports/:id/review` (header `x-dev-token`).

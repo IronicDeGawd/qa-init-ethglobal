@@ -10,6 +10,7 @@
     "@hono/node-server": "^1.13.0",
     "@qa-init/db": "workspace:*",
     "@qa-init/hedera": "workspace:^",
+    "@qa-init/netguard": "workspace:*",
     "@qa-init/types": "workspace:*",
     "hono": "^4.6.0"
   }

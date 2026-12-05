@@ -68,7 +68,10 @@ export type LedgerEntry = {
 
 // --- API request/response shapes
 
-export type StartSessionReq = { campaignId: string; testerId: string; turnstileToken: string; botd: unknown };
+/** POST /api/testers. testerKey is returned once, when the tester is first registered: store it next to the tester id. */
+export type RegisterTesterRes = { id: string; testerKey?: string };
+/** testerKey is required for every tester that was registered with one; 403 without it, 403 if the tester is blocked. */
+export type StartSessionReq = { campaignId: string; testerId: string; testerKey: string; turnstileToken: string; botd: unknown };
 export type StartSessionRes = { sessionId: string; token: string; expiresAt: string };
 
 export type EventBatchReq = {

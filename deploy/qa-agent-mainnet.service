@@ -1,0 +1,18 @@
+[Unit]
+Description=qa-init verification agent (mainnet)
+After=network-online.target postgresql.service qa-api-mainnet.service
+Wants=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__REPO__/apps/agent
+ExecStart=/usr/bin/node src/worker.mjs
+# Never auto-restart in a tight loop: a crash mid-job is recorded as failed, not retried.
+Restart=on-failure
+RestartSec=10
+Environment=NODE_ENV=production
+Environment=HEDERA_NETWORK=mainnet
+Environment=DATABASE_URL=postgres://qa:qa@127.0.0.1:5432/qa_init_mainnet
+
+[Install]
+WantedBy=multi-user.target
