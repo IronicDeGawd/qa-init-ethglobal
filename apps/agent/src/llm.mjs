@@ -24,10 +24,13 @@ async function spent() {
 
 export async function ask(tier, system, user, maxTokens = 1500) {
   const model = MODELS[tier];
+  if (process.env.FAULT_INJECT === 'llm') throw new Error('injected fault: llm unavailable');
   if (!model) throw new Error(`unknown tier ${tier}; only fast (Haiku) and strong (Sonnet) allowed`);
   const ledger = await spent();
   // Worst case for this call must still fit under the cap.
-  const worst = ((user.length + system.length) / 3 / 1e6) * PRICE[model].in + (maxTokens / 1e6) * PRICE[model].out;
+  // user: a string, or content blocks (text + images). Images count as ~1,600 tokens each for the cap check.
+  const userLen = typeof user === 'string' ? user.length : user.reduce((n, b) => n + (b.type === 'text' ? b.text.length : 4800), 0);
+  const worst = ((userLen + system.length) / 3 / 1e6) * PRICE[model].in + (maxTokens / 1e6) * PRICE[model].out;
   if (ledger.usd + worst > BUDGET) throw new Error(`LLM budget cap reached: spent $${ledger.usd.toFixed(4)} of $${BUDGET}`);
   const t0 = Date.now();
   const res = await client.messages.create({ model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }] });

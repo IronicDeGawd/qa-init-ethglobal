@@ -3,7 +3,7 @@
 // developer review of an INCONCLUSIVE report, participation reward for a genuine session, P&L.
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { AccountCreateTransaction, PrivateKey, TransferTransaction, AccountId, TokenId } from '@hashgraph/sdk';
+import { AccountCreateTransaction, PrivateKey, TransferTransaction, AccountId, TokenId } from '@qa-init/hedera';
 import { NETWORK, OPERATOR_ID, makeClient, exec, approveToken, tokenBalance, mirror, sleep, ContractFunctionParameters, Hbar } from '@qa-init/hedera';
 import { q } from '@qa-init/db';
 import { serve } from '../../../examples/demo-shop/server.mjs';

@@ -46,10 +46,25 @@ async function sessionEvents(sessionId) {
 }
 
 /** Pay or slash on-chain according to a final verdict; returns { payoutTx, spent, entries, txIds }. */
-async function settle({ campaign, tester, verdict, severity, verdictHash, ctx }) {
-  const out = { payoutTx: null, spent: 0, entries: [], txIds: [] };
+/** Budget left, in micro-USDC. The mirror node lags a few seconds behind our own transactions, so take the
+ *  lower of the chain's view and our own books (budget minus everything this agent has spent from it). */
+async function budgetLeft(campaign) {
+  const oc = await chain.onchainCampaign(campaign.chain_campaign_id);
+  const books = chain.toMicro(Number(campaign.budget_usdc) - Number(campaign.spent_usdc));
+  return { oc, left: Math.min(oc.remaining, books) };
+}
+
+async function settle({ campaign, tester, verdict, severity, verdictHash, ctx, leftMicro }) {
+  const out = { payoutTx: null, spent: 0, entries: [], txIds: [], note: null };
   if (verdict === 'REPRODUCED') {
-    const amount = Number(campaign.payouts?.bug?.[severity] ?? 0);
+    let amount = Number(campaign.payouts?.bug?.[severity] ?? 0);
+    // Never ask the escrow for more than it holds: pay what is left (minus the 10% fee) and say so.
+    const remaining = (leftMicro ?? (await budgetLeft(campaign)).left) / 1e6;
+    if (amount * (1 + chain.FEE_RATE) > remaining) {
+      const capped = Math.floor((remaining / (1 + chain.FEE_RATE)) * 1e6) / 1e6;
+      out.note = capped > 0 ? `budget low: paid ${capped} of ${amount} USDC` : 'campaign budget used up: verified but unpaid';
+      amount = capped;
+    }
     if (amount > 0) {
       const p = await chain.payout(campaign.chain_campaign_id, tester.evm_address, amount, verdictHash);
       out.payoutTx = p.txId; out.txIds.push(p.txId); out.spent += amount * (1 + chain.FEE_RATE);
@@ -79,19 +94,23 @@ async function publish({ verdictMsg, verdictHash, payoutTx, entries, txIds, ctx 
 export async function handleVerifyReport(browser, { reportId }) {
   const { report, campaign, tester } = await load(reportId);
   if (!report || report.verdict !== 'PENDING') return;
-  const { events, consoleErrors, failedRequests } = await sessionEvents(report.session_id);
   const ctx = { campaignId: campaign.id, reportId };
-  const entries = []; const txIds = [];
+  const entries = []; const txIds = []; const moneyErrors = [];
 
-  // 1. Flat verification fee, whatever the verdict
-  const reportHash = sha256(`${report.id}|${report.title}|${report.actual}`);
-  const fee = await chain.chargeReportFee(campaign.chain_campaign_id, reportHash);
-  txIds.push(fee.txId);
-  entries.push(await ledger('FEE', chain.REPORT_FEE_USDC, { ...ctx, txId: fee.txId, note: 'report fee' }));
+  // 0. Is the campaign still live and funded on-chain? If not, verify nothing and charge nothing.
+  const { oc, left } = await budgetLeft(campaign);
+  let leftMicro = left;
+  if (oc.status !== 1 || leftMicro < chain.toMicro(chain.REPORT_FEE_USDC)) {
+    const why = oc.status !== 1 ? 'campaign has ended on-chain' : 'campaign budget is used up';
+    await q("UPDATE reports SET verdict='INCONCLUSIVE', reason=$2, reviewed_by='agent' WHERE id=$1", [reportId, `Not verified: ${why}. No fee charged.`]);
+    console.log(`[${reportId}] skipped — ${why}`);
+    return;
+  }
 
-  // 2. Verify, then dedupe against bugs already paid in this campaign
+  // 1. Verify first. If the agent itself fails (browser, model, network), the developer is not charged.
+  const { events, consoleErrors, failedRequests } = await sessionEvents(report.session_id);
   const t0 = Date.now();
-  const v = await verifyReport({ browser, appUrl: campaign.app_url, events, consoleErrors, failedRequests, report });
+  const v = await verifyReport({ browser, appUrl: campaign.app_url, events, consoleErrors, failedRequests, report, testAccount: campaign.test_account });
   let verdict = v.verdict; let reason = v.reason; let duplicateOf = null; let llm = v.llmCostUsd;
   if (verdict === 'REPRODUCED') {
     const priors = (await q("SELECT id, title, actual, reason FROM reports WHERE campaign_id=$1 AND verdict='REPRODUCED' AND id<>$2",
@@ -101,6 +120,16 @@ export async function handleVerifyReport(browser, { reportId }) {
     if (d.duplicateOf) { verdict = 'DUPLICATE'; duplicateOf = d.duplicateOf; reason = `Real, but already paid as ${d.duplicateOf}: ${d.reason}`; }
   }
   entries.push(await ledger('LLM_COST', -llm, { ...ctx, note: 'Sonnet plan + Haiku judge' }));
+
+  // 2. The verification happened: charge the flat report fee.
+  const reportHash = sha256(`${report.id}|${report.title}|${report.actual}`);
+  let feeOk = false;
+  try {
+    const fee = await chain.chargeReportFee(campaign.chain_campaign_id, reportHash);
+    txIds.push(fee.txId); feeOk = true; leftMicro -= chain.toMicro(chain.REPORT_FEE_USDC);
+    entries.push(await ledger('FEE', chain.REPORT_FEE_USDC, { ...ctx, txId: fee.txId, note: 'report fee' }));
+  } catch (e) { moneyErrors.push(`report fee: ${e.message}`); }
+
   const verdictMsg = {
     type: 'qa-init/verdict', v: 1, agent: chain.dep.uaid ?? null, reportId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,
     tester: tester.hedera_account_id, verdict, severity: v.severity ?? null, reason, duplicateOf, reviewedBy: 'agent',
@@ -108,16 +137,21 @@ export async function handleVerifyReport(browser, { reportId }) {
   };
   const verdictHash = sha256(JSON.stringify(verdictMsg));
 
-  // 3. Act: pay, slash, or (INCONCLUSIVE / DUPLICATE) move no money
-  const s = await settle({ campaign, tester, verdict, severity: v.severity, verdictHash, ctx });
+  // 3. Pay or slash. A failure here is recorded (DB + HCS) and left for an operator, never retried automatically.
+  let s = { payoutTx: null, spent: 0, entries: [], txIds: [], note: null };
+  try { s = await settle({ campaign, tester, verdict, severity: v.severity, verdictHash, ctx, leftMicro }); }
+  catch (e) { moneyErrors.push(`${verdict === 'REPRODUCED' ? 'payout' : 'slash'}: ${e.message}`); }
   entries.push(...s.entries); txIds.push(...s.txIds);
+  if (s.note) reason += ` (${s.note})`;
+  const moneyError = moneyErrors.length ? moneyErrors.join('; ').slice(0, 500) : null;
 
-  // 4. Public record
-  const hcsSeq = await publish({ verdictMsg, verdictHash, payoutTx: s.payoutTx, entries, txIds, ctx });
+  // 4. Public record, always
+  const hcsSeq = await publish({ verdictMsg: { ...verdictMsg, reason, moneyError }, verdictHash, payoutTx: s.payoutTx, entries, txIds, ctx });
   await q(`UPDATE reports SET verdict=$2, severity=$3, reason=$4, evidence=$5, payout_tx=$6, hcs_seq=$7, screenshot=$8, duplicate_of=$9,
-    reviewed_by='agent' WHERE id=$1`, [reportId, verdict, v.severity ?? null, reason, v.evidence, s.payoutTx, hcsSeq, v.screenshot, duplicateOf]);
-  await q('UPDATE campaigns SET spent_usdc = spent_usdc + $2 WHERE id=$1', [campaign.id, chain.REPORT_FEE_USDC + s.spent]);
-  console.log(`[${reportId}] ${verdict}${v.severity ? ` (${v.severity})` : ''} — ${reason} | hcs #${hcsSeq} | llm $${llm.toFixed(4)}`);
+    reviewed_by='agent', money_error=$10 WHERE id=$1`,
+    [reportId, verdict, v.severity ?? null, reason, v.evidence, s.payoutTx, hcsSeq, v.screenshot, duplicateOf, moneyError]);
+  await q('UPDATE campaigns SET spent_usdc = spent_usdc + $2 WHERE id=$1', [campaign.id, (feeOk ? chain.REPORT_FEE_USDC : 0) + s.spent]);
+  console.log(`[${reportId}] ${verdict}${v.severity ? ` (${v.severity})` : ''} — ${reason} | hcs #${hcsSeq} | llm $${llm.toFixed(4)}${moneyError ? ` | MONEY ERROR: ${moneyError}` : ''}`);
 }
 
 export async function handleReviewDecision({ reportId, decision, severity, note }) {
@@ -146,6 +180,7 @@ export async function handleReviewSession({ sessionId }) {
   let accepted = false; let reason; let costUsd = 0; let stats = {};
   if (amount <= 0) reason = 'campaign pays no session reward';
   else if (paid) reason = 'session reward already paid to this tester in this campaign';
+  else if ((await budgetLeft(campaign)).left < chain.toMicro(amount * (1 + chain.FEE_RATE))) reason = 'campaign budget too low for a session reward';
   else ({ accepted, reason, costUsd, stats } = await reviewSession((await sessionEvents(sessionId)).events, campaign.app_url));
   const ctx = { campaignId: campaign.id, sessionId };
   const entries = [];
@@ -167,6 +202,26 @@ export async function handleReviewSession({ sessionId }) {
   console.log(`[${sessionId}] session ${accepted ? 'ACCEPTED' : 'REJECTED'} — ${reason}${hcsSeq ? ` | hcs #${hcsSeq}` : ''}`);
 }
 
+/** Run one job with the agent's error policy (shared by the worker loop and the failure tests). */
+export async function runJob(browser, job) {
+  try {
+    if (job.kind === 'verify_report') await handleVerifyReport(browser, job.payload);
+    else if (job.kind === 'review_session') await handleReviewSession(job.payload);
+    else if (job.kind === 'review_decision') await handleReviewDecision(job.payload);
+    else throw new Error(`unknown job ${job.kind}`);
+    await finishJob(job.id);
+  } catch (e) {
+    console.error(`job ${job.id} (${job.kind}) failed:`, e.message);
+    // No automatic retry: a retry could charge or pay twice. Verification runs before any charge,
+    // so a failure here means the developer was not charged; the report goes to developer review.
+    await finishJob(job.id, e.message);
+    if (job.kind === 'verify_report' && job.payload?.reportId) {
+      await q("UPDATE reports SET verdict='INCONCLUSIVE', reason=$2, reviewed_by='agent' WHERE id=$1 AND verdict='PENDING'",
+        [job.payload.reportId, `Agent could not verify (${e.message.slice(0, 160)}). No fee charged; developer review needed.`]);
+    }
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({ args: ['--no-proxy-server'] });
   console.log(`qa-init agent on ${chain.dep.network}: escrow ${chain.dep.escrowContractId}, verdicts ${chain.dep.verdictsTopicId}`);
@@ -176,21 +231,7 @@ async function main() {
   while (!stop) {
     const job = await claimJob().catch((e) => { console.error('claim', e.message); return null; });
     if (!job) { await sleep(POLL_MS); continue; }
-    try {
-      if (job.kind === 'verify_report') await handleVerifyReport(browser, job.payload);
-      else if (job.kind === 'review_session') await handleReviewSession(job.payload);
-      else if (job.kind === 'review_decision') await handleReviewDecision(job.payload);
-      else throw new Error(`unknown job ${job.kind}`);
-      await finishJob(job.id);
-    } catch (e) {
-      console.error(`job ${job.id} (${job.kind}) failed:`, e.message);
-      // No automatic retry: a retry could charge or pay twice. Failed reports go to developer review.
-      await finishJob(job.id, e.message);
-      if (job.kind === 'verify_report' && job.payload?.reportId) {
-        await q("UPDATE reports SET verdict='INCONCLUSIVE', reason=$2 WHERE id=$1 AND verdict='PENDING'",
-          [job.payload.reportId, `agent error: ${e.message.slice(0, 200)}`]);
-      }
-    }
+    await runJob(browser, job);
   }
   await browser.close();
   process.exit(0);

@@ -110,3 +110,5 @@ export async function contractCall(contractEvmOrId, data) {
 
 export * from './escrow.mjs';
 export { ContractFunctionParameters, Hbar, AccountId, ContractId, PrivateKey };
+// Scripts must take SDK classes from here: a second SDK copy elsewhere in node_modules does not recognise these keys.
+export { AccountCreateTransaction, TransferTransaction, TokenId } from '@hashgraph/sdk';

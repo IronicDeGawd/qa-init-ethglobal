@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Notely — sign in</title><link rel="stylesheet" href="style.css"></head>
+<body>
+  <h1>Notely</h1>
+  <form id="login-form">
+    <label>Email <input name="email" type="email" placeholder="you@example.com"></label>
+    <label>Password <input name="password" type="password" placeholder="password"></label>
+    <button type="submit">Sign in</button>
+  </form>
+  <p id="error" class="err"></p>
+  <script>
+    document.getElementById('login-form').onsubmit = (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      if (f.get('email') === 'test@notely.dev' && f.get('password') === 'demo1234') {
+        localStorage.setItem('notely.session', 'ok');
+        location.href = '/notes.html';
+      } else {
+        document.getElementById('error').textContent = 'Wrong email or password';
+      }
+    };
+  </script>
+</body>
+</html>
