@@ -1,0 +1,15 @@
+[Unit]
+Description=qa-init API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__REPO__/apps/api
+ExecStart=/usr/bin/node src/server.mjs
+Restart=always
+RestartSec=3
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target
