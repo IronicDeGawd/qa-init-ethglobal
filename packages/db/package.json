@@ -1,0 +1,11 @@
+{
+  "name": "@qa-init/db",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "main": "index.mjs",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "pg": "^8.13.0"
+  }
+}
