@@ -4,7 +4,7 @@
 // Needs: API running (API_URL), agent worker running, Postgres. Testnet only.
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { AccountCreateTransaction, PrivateKey, TransferTransaction, AccountId, TokenId } from '@hashgraph/sdk';
+import { AccountCreateTransaction, PrivateKey, TransferTransaction, AccountId, TokenId } from '@qa-init/hedera';
 import { NETWORK, makeClient, exec, approveToken, tokenBalance, mirror, sleep, ContractFunctionParameters, Hbar } from '@qa-init/hedera';
 import { serve } from '../../../examples/demo-shop/server.mjs';
 import { dep, campaignCount, view } from '../src/chain.mjs';

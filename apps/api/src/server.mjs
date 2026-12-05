@@ -50,7 +50,7 @@ const reportOut = (r) => ({
   id: r.id, sessionId: r.session_id, title: r.title, expected: r.expected, actual: r.actual, verdict: r.verdict,
   severity: r.severity ?? undefined, reason: r.reason ?? undefined, evidence: r.evidence ?? undefined,
   payoutTx: r.payout_tx ?? undefined, hcsSeq: r.hcs_seq ?? undefined, duplicateOf: r.duplicate_of ?? undefined,
-  reviewedBy: r.reviewed_by ?? undefined, screenshotUrl: r.screenshot ? `/api/reports/${r.id}/screenshot` : undefined,
+  reviewedBy: r.reviewed_by ?? undefined, moneyError: r.money_error ?? undefined, screenshotUrl: r.screenshot ? `/api/reports/${r.id}/screenshot` : undefined,
 });
 
 app.get('/health', (c) => c.json({ ok: true }));
@@ -132,6 +132,11 @@ app.post('/api/tester-sessions', async (c) => {
   if (!(await verifyTurnstile(b.turnstileToken))) return err(c, 403, 'bot check failed');
   if (b.botd?.bot === true) return err(c, 403, 'automation detected');
   if (new Date(campaign.ends_at) < new Date()) return err(c, 410, 'campaign has ended');
+  if (!SKIP_CHAIN_CHECKS) {
+    const oc = await onchainCampaign(campaign.chain_campaign_id).catch(() => null);
+    if (!oc || oc.status !== 1) return err(c, 410, 'campaign has ended on-chain');
+    if (oc.remaining < 50_000) return err(c, 410, 'campaign budget is used up');
+  }
   if (!SKIP_CHAIN_CHECKS && !(await hasBond(tester.evm_address).catch(() => false))) {
     return err(c, 402, 'stake the 0.50 USDC tester bond in CampaignEscrow before testing');
   }

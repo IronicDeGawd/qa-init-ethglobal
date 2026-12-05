@@ -7,3 +7,4 @@ ALTER TABLE reports ADD COLUMN IF NOT EXISTS reviewed_by TEXT;         -- 'agent
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS payout_tx TEXT;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS review_reason TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS testers_evm ON testers (evm_address);
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS money_error TEXT;         -- fee/payout/slash failed after the verdict; needs an operator

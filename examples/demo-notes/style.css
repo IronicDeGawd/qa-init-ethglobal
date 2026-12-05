@@ -1,0 +1,3 @@
+body { font: 15px/1.5 system-ui, sans-serif; max-width: 600px; margin: 2rem auto; padding: 0 1rem; }
+body.dark { background: #111; color: #eee; } label { display: block; margin: .5rem 0; } input, textarea { padding: .3rem; width: 100%; max-width: 360px; }
+nav a { margin-right: 1rem; } .err { color: #c00; } li { margin: .3rem 0; } button { padding: .3rem .7rem; }
