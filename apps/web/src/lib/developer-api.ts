@@ -279,6 +279,186 @@ export function listSentence(list: readonly Pick<Campaign, "status" | "endsAt">[
   return needsYou ? `${head} ${plural(needsYou, "report")} ${needsYou === 1 ? "is" : "are"} waiting for a developer's decision.` : head;
 }
 
+// ---------------------------------------------------------------- new campaign: form
+
+export const DURATIONS = [
+  { seconds: 30 * 60, label: "30 minutes" },
+  { seconds: 24 * 3600, label: "24 hours" },
+  { seconds: 3 * 24 * 3600, label: "3 days" },
+] as const;
+
+export type CampaignForm = {
+  appUrl: string;
+  username: string;
+  password: string;
+  session: string;
+  low: string;
+  medium: string;
+  high: string;
+  budget: string;
+  durationSec: number;
+};
+
+export type CampaignPlan = {
+  appUrl: string;
+  payouts: Campaign["payouts"];
+  budgetUsdc: number;
+  durationSec: number;
+  testAccount?: { username: string; password: string };
+};
+
+/** An http(s) URL without a trailing slash, or null. */
+export function normaliseAppUrl(input: string): string | null {
+  try {
+    const u = new URL(input.trim());
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    return u.toString().replace(/\/$/, "");
+  } catch {
+    return null;
+  }
+}
+
+const money = (s: string): number | null => {
+  if (!/^\d+(\.\d{1,6})?$/.test(s.trim())) return null;
+  return Number(s.trim());
+};
+
+/** What one verified bug of this size really costs the budget: the payout, the agent's share on top, and the report fee. */
+export function bugCost(payout: number, fees: AgentInfo["fees"]): number {
+  return Math.round((payout * (1 + fees.payoutFeeRate) + fees.reportFeeUsdc) * 1e6) / 1e6;
+}
+
+/** Checks the form and turns it into what the wallet and the API need. Every error is a sentence a newcomer can act on. */
+export function validateCampaignForm(f: CampaignForm, fees: AgentInfo["fees"]): { errors: Partial<Record<keyof CampaignForm, string>>; plan?: CampaignPlan } {
+  const errors: Partial<Record<keyof CampaignForm, string>> = {};
+  const appUrl = normaliseAppUrl(f.appUrl);
+  if (!appUrl) errors.appUrl = "Enter the full address people use to open your app, starting with https://.";
+  const session = money(f.session);
+  if (session === null) errors.session = "Enter an amount such as 0.25, or 0 for no session reward.";
+  const bug = { low: money(f.low), medium: money(f.medium), high: money(f.high) };
+  for (const k of ["low", "medium", "high"] as const) {
+    if (bug[k] === null || bug[k] === 0) errors[k] = "Enter an amount above 0, such as 1.00.";
+  }
+  const budget = money(f.budget);
+  if (budget === null || budget === 0) errors.budget = "Enter a budget above 0, in USDC.";
+  else if (bug.high && budget < bugCost(bug.high, fees)) {
+    errors.budget = `The budget must cover at least one high bug with fees: ${bugCost(bug.high, fees).toFixed(2)} USDC.`;
+  }
+  const user = f.username.trim();
+  if ((user === "") !== (f.password === "")) errors.username = "Fill in both the username and the password, or leave both empty.";
+  if (!DURATIONS.some((d) => d.seconds === f.durationSec)) errors.durationSec = "Pick how long the campaign runs.";
+  if (Object.keys(errors).length) return { errors };
+  return {
+    errors,
+    plan: {
+      appUrl: appUrl!,
+      payouts: { session: session!, bug: { low: bug.low!, medium: bug.medium!, high: bug.high! } },
+      budgetUsdc: budget!,
+      durationSec: f.durationSec,
+      testAccount: user ? { username: user, password: f.password } : undefined,
+    },
+  };
+}
+
+/** "Covers about 3 high bugs, or 36 session rewards, including fees." */
+export function budgetCoverage(budget: number, payouts: Campaign["payouts"], fees: AgentInfo["fees"]): string {
+  if (!(budget > 0) || !(payouts.bug.high > 0)) return "";
+  const highs = Math.floor(budget / bugCost(payouts.bug.high, fees));
+  const sessions = payouts.session > 0 ? Math.floor(budget / (payouts.session * (1 + fees.payoutFeeRate))) : 0;
+  const bugs = `${plural(highs, "high bug")}`;
+  return sessions ? `Covers about ${bugs}, or ${plural(sessions, "session reward")}, including fees.` : `Covers about ${bugs}, including fees.`;
+}
+
+// ---------------------------------------------------------------- new campaign: install check
+
+/** True for loopback, private, link-local and other addresses that must never be fetched on a user's behalf. */
+export function isPrivateAddress(ip: string): boolean {
+  const v = ip.toLowerCase().replace(/^\[|\]$/g, "");
+  if (v.startsWith("::ffff:")) return isPrivateAddress(v.slice(7));
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(v);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224;
+  }
+  if (v.includes(":")) return v === "::" || v === "::1" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80");
+  return false;
+}
+
+export type InstallCheck = { state: "found" | "other-page" | "missing" | "unreachable"; message: string };
+
+/** Reads the answer of `<app>/tester` as a plain sentence. The qa-init tester page mentions "qa-init" in its HTML. */
+export function readInstallCheck(status: number | null, body: string, location?: string | null): InstallCheck {
+  if (status === null) {
+    return { state: "unreachable", message: "Could not reach your app. Check the address and that the app is deployed and public." };
+  }
+  if (status >= 300 && status < 400) {
+    return { state: "other-page", message: `Your app redirects /tester${location ? ` to ${location}` : ""}. Use the final address of your app and check again.` };
+  }
+  if (status === 404) {
+    return { state: "missing", message: "Your app has no /tester page yet. Run npx qa-init in your project, deploy, then check again." };
+  }
+  if (status >= 400) return { state: "unreachable", message: `Your app answered /tester with an error (status ${status}).` };
+  if (/qa-init/i.test(body)) return { state: "found", message: "Found the qa-init tester page at /tester. The package is installed." };
+  return { state: "other-page", message: "A page answers at /tester, but it does not look like the qa-init tester page. Check that the package is installed." };
+}
+
+// ---------------------------------------------------------------- new campaign: wallet calls (Hedera EVM)
+
+export const HEDERA_EVM: Record<Net, { chainId: string; chainName: string; rpcUrl: string; mirror: string; explorer: string }> = {
+  testnet: {
+    chainId: "0x128",
+    chainName: "Hedera Testnet",
+    rpcUrl: "https://testnet.hashio.io/api",
+    mirror: "https://testnet.mirrornode.hedera.com",
+    explorer: "https://hashscan.io/testnet",
+  },
+  mainnet: {
+    chainId: "0x127",
+    chainName: "Hedera Mainnet",
+    rpcUrl: "https://mainnet.hashio.io/api",
+    mirror: "https://mainnet-public.mirrornode.hedera.com",
+    explorer: "https://hashscan.io/mainnet",
+  },
+};
+
+/** The EVM address Hedera gives every entity id (0.0.N becomes 0x000...N in hex). */
+export function longZeroAddress(entityId: string): string {
+  const m = /^0\.0\.(\d+)$/.exec(entityId.trim());
+  if (!m) throw new Error(`not a Hedera entity id: ${entityId}`);
+  return `0x${BigInt(m[1]).toString(16).padStart(40, "0")}`;
+}
+
+/** USDC has 6 decimals on Hedera. */
+export const toMicroUsdc = (usdc: number): bigint => BigInt(Math.round(usdc * 1e6));
+
+const word = (hex: string) => hex.replace(/^0x/, "").toLowerCase().padStart(64, "0");
+const uint = (n: bigint | number) => word(BigInt(n).toString(16));
+
+// keccak256 selectors of the signatures in the comments, worked out once with js-sha3. The tests check the escrow ABI
+// still has these signatures; approve / allowance / balanceOf are the standard ERC-20 ones Hedera tokens answer to.
+export const SELECTOR = {
+  approve: "0x095ea7b3", // approve(address,uint256)
+  allowance: "0xdd62ed3e", // allowance(address,address)
+  balanceOf: "0x70a08231", // balanceOf(address)
+  createCampaign: "0x99fd22f1", // createCampaign(uint256,uint64)
+} as const;
+/** topic0 of CampaignCreated(uint256 indexed id, address indexed developer, uint256, uint64, int64, address). */
+export const CAMPAIGN_CREATED_TOPIC = "0x531b9bb1ff62cb77ca3b180e1f926b37751c269422d407069bf8e94faa1f240c";
+
+export const encodeApprove = (spender: string, amount: bigint) => `${SELECTOR.approve}${word(spender)}${uint(amount)}`;
+export const encodeAllowance = (owner: string, spender: string) => `${SELECTOR.allowance}${word(owner)}${word(spender)}`;
+export const encodeBalanceOf = (owner: string) => `${SELECTOR.balanceOf}${word(owner)}`;
+export const encodeCreateCampaign = (budget: bigint, durationSec: number) => `${SELECTOR.createCampaign}${uint(budget)}${uint(durationSec)}`;
+
+/** The new campaign's id inside the escrow, read from the CampaignCreated event in the transaction receipt. */
+export function campaignIdFromLogs(logs: readonly { address?: string; topics?: readonly string[] }[], escrow: string): number | null {
+  for (const log of logs) {
+    if (log.address && log.address.toLowerCase() !== escrow.toLowerCase()) continue;
+    if (log.topics?.[0]?.toLowerCase() === CAMPAIGN_CREATED_TOPIC && log.topics[1]) return Number(BigInt(log.topics[1]));
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------- calls
 
 export class ApiError extends Error {
@@ -342,5 +522,40 @@ export async function postReview(net: Net, reportId: string, devToken: string, b
     return res.ok ? null : reviewErrorText(res.status, await readError(res));
   } catch {
     return "Could not reach the qa-init API. Check your connection and try again; nothing was paid or charged.";
+  }
+}
+
+export type RegisterCampaignReq = {
+  appUrl: string;
+  developerAccountId: string;
+  chainCampaignId: number;
+  payouts: Campaign["payouts"];
+  testAccount?: { username: string; password: string };
+  endsAt: string;
+};
+export type RegisteredCampaign = Campaign & { devToken: string };
+
+export function registerErrorText(status: number, apiMessage: string): string {
+  if (status === 403) return "The escrow says this campaign was funded by a different account. Use the account that signed the funding.";
+  if (status === 409) return "This escrow campaign is already registered with qa-init. Open it from the campaigns list.";
+  if (/not active on-chain/.test(apiMessage)) {
+    return "The escrow does not show this campaign as active yet. Hedera takes a few seconds to settle; try again shortly.";
+  }
+  if (status === 400) return `The API refused the campaign: ${apiMessage}.`;
+  return `Registration did not go through (${apiMessage}). Your money is safe in the escrow; try again.`;
+}
+
+/** POST /api/campaigns. The API reads the budget and end time from the escrow itself, not from this request. */
+export async function registerCampaign(net: Net, body: RegisterCampaignReq): Promise<{ campaign: RegisteredCampaign } | { error: string }> {
+  try {
+    const res = await fetch(`${apiBase(net)}/api/campaigns`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return { error: registerErrorText(res.status, await readError(res)) };
+    return { campaign: (await res.json()) as RegisteredCampaign };
+  } catch {
+    return { error: "Could not reach the qa-init API. Your money is safe in the escrow; check your connection and try again." };
   }
 }

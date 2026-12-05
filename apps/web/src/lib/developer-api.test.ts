@@ -1,6 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
+  bugCost,
+  budgetCoverage,
+  CAMPAIGN_CREATED_TOPIC,
+  campaignIdFromLogs,
+  encodeAllowance,
+  encodeApprove,
+  encodeBalanceOf,
+  encodeCreateCampaign,
+  isPrivateAddress,
+  longZeroAddress,
+  readInstallCheck,
+  registerErrorText,
+  toMicroUsdc,
+  validateCampaignForm,
+  type CampaignForm,
   apiBase,
   appHost,
   listSentence,
@@ -133,6 +149,106 @@ test("listSentence counts running and ended campaigns and waiting reports", () =
   assert.equal(listSentence([ended], 0, NOW_LIVE, "testnet"), "No campaign is running on testnet right now; 1 campaign has ended.");
   assert.equal(appHost("https://shop.example.com/"), "shop.example.com");
   assert.equal(appHost("not a url"), "not a url");
+});
+
+const FEES = { payoutFeeRate: 0.1, reportFeeUsdc: 0.05, bondUsdc: 0.5, slashUsdc: 0.1 };
+const form: CampaignForm = {
+  appUrl: "https://shop.example.com/",
+  username: "",
+  password: "",
+  session: "0.25",
+  low: "1",
+  medium: "2",
+  high: "3.00",
+  budget: "10",
+  durationSec: 24 * 3600,
+};
+
+test("validateCampaignForm turns a good form into a plan", () => {
+  const { errors, plan } = validateCampaignForm(form, FEES);
+  assert.deepEqual(errors, {});
+  assert.deepEqual(plan, {
+    appUrl: "https://shop.example.com",
+    payouts: { session: 0.25, bug: { low: 1, medium: 2, high: 3 } },
+    budgetUsdc: 10,
+    durationSec: 86400,
+    testAccount: undefined,
+  });
+  assert.deepEqual(validateCampaignForm({ ...form, username: "qa", password: "pw" }, FEES).plan?.testAccount, { username: "qa", password: "pw" });
+});
+
+test("validateCampaignForm explains every bad field", () => {
+  const { errors, plan } = validateCampaignForm(
+    { ...form, appUrl: "ftp://x", session: "-1", low: "0", medium: "abc", high: "1.1234567", budget: "0", username: "qa", durationSec: 5 },
+    FEES,
+  );
+  assert.equal(plan, undefined);
+  assert.deepEqual(Object.keys(errors).sort(), ["appUrl", "budget", "durationSec", "high", "low", "medium", "session", "username"]);
+  assert.match(validateCampaignForm({ ...form, budget: "3" }, FEES).errors.budget ?? "", /3\.35 USDC/);
+});
+
+test("budgetCoverage counts payouts with the agent's fees included", () => {
+  assert.equal(bugCost(3, FEES), 3.35);
+  assert.equal(budgetCoverage(10, { session: 0.25, bug: { low: 1, medium: 2, high: 3 } }, FEES), "Covers about 2 high bugs, or 36 session rewards, including fees.");
+  assert.equal(budgetCoverage(10, { session: 0, bug: { low: 1, medium: 2, high: 3 } }, FEES), "Covers about 2 high bugs, including fees.");
+  assert.equal(budgetCoverage(0, { session: 0, bug: { low: 1, medium: 2, high: 3 } }, FEES), "");
+});
+
+test("isPrivateAddress blocks loopback, private and link-local ranges", () => {
+  for (const ip of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.80.130.21", "0.0.0.0", "::1", "fd00::1", "::ffff:127.0.0.1"]) {
+    assert.equal(isPrivateAddress(ip), true, ip);
+  }
+  for (const ip of ["35.154.253.246", "8.8.8.8", "2606:4700::1111", "172.32.0.1"]) assert.equal(isPrivateAddress(ip), false, ip);
+});
+
+test("readInstallCheck says plainly what was found at /tester", () => {
+  assert.equal(readInstallCheck(200, "<title>qa-init tester</title>").state, "found");
+  assert.equal(readInstallCheck(200, "<h1>Shop</h1>").state, "other-page");
+  assert.match(readInstallCheck(404, "").message, /npx qa-init/);
+  assert.equal(readInstallCheck(null, "").state, "unreachable");
+  assert.match(readInstallCheck(301, "", "https://www.shop.example/tester").message, /www\.shop\.example/);
+});
+
+test("wallet calldata matches the escrow ABI and the deployed addresses", () => {
+  const sigs = JSON.parse(readFileSync(new URL("../../../../contracts/deployments/CampaignEscrow.abi.json", import.meta.url), "utf8"));
+  const abi = (Array.isArray(sigs) ? sigs : sigs.abi) as { type: string; name: string; inputs: { type: string }[] }[];
+  const create = abi.find((x) => x.type === "function" && x.name === "createCampaign");
+  assert.deepEqual(create?.inputs.map((i) => i.type), ["uint256", "uint64"]);
+  const event = abi.find((x) => x.type === "event" && x.name === "CampaignCreated");
+  assert.deepEqual(event?.inputs.map((i) => i.type), ["uint256", "address", "uint256", "uint64", "int64", "address"]);
+
+  const dep = JSON.parse(readFileSync(new URL("../../../../contracts/deployments/testnet.json", import.meta.url), "utf8"));
+  assert.equal(longZeroAddress(dep.escrowContractId), dep.escrowEvm.toLowerCase());
+  assert.equal(longZeroAddress(dep.usdcTokenId), dep.usdcEvm.toLowerCase());
+  assert.throws(() => longZeroAddress("0.0.x"));
+
+  const TEN = BigInt(10_000_000);
+  assert.equal(toMicroUsdc(10), TEN);
+  assert.equal(toMicroUsdc(0.1 + 0.2), BigInt(300_000));
+  assert.equal(
+    encodeApprove(dep.escrowEvm, TEN),
+    "0x095ea7b3" + "0".repeat(24) + "0000000000000000000000000000000000b329f7" + (10_000_000).toString(16).padStart(64, "0"),
+  );
+  assert.equal(encodeCreateCampaign(TEN, 3600), "0x99fd22f1" + (10_000_000).toString(16).padStart(64, "0") + (3600).toString(16).padStart(64, "0"));
+  assert.equal(encodeBalanceOf("0xAbC").length, 10 + 64);
+  assert.equal(encodeAllowance("0x1", "0x2").length, 10 + 128);
+});
+
+test("campaignIdFromLogs reads the id from the escrow's CampaignCreated event only", () => {
+  const escrow = "0x0000000000000000000000000000000000b329f7";
+  const logs = [
+    { address: "0x0000000000000000000000000000000000b329f3", topics: ["0xddf252ad", "0x01"] },
+    { address: "0xother", topics: [CAMPAIGN_CREATED_TOPIC, "0x" + "0".repeat(62) + "63"] },
+    { address: escrow.toUpperCase().replace("0X", "0x"), topics: [CAMPAIGN_CREATED_TOPIC, "0x" + "0".repeat(62) + "12"] },
+  ];
+  assert.equal(campaignIdFromLogs(logs, escrow), 18);
+  assert.equal(campaignIdFromLogs([], escrow), null);
+});
+
+test("registerErrorText points at the fix", () => {
+  assert.match(registerErrorText(403, "x"), /different account/);
+  assert.match(registerErrorText(409, "x"), /already registered/);
+  assert.match(registerErrorText(400, "campaign is not active on-chain"), /few seconds/);
 });
 
 test("reviewErrorText says what to do for each failure", () => {
