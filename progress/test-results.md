@@ -8,6 +8,8 @@ Latest run of every suite (testnet). Raw matrix output: `progress/robustness-*.j
 | Phase 1 (`phase1-e2e.mjs`) | fund, bond, register, record 2 sessions, REPRODUCED, NOT_REPRODUCED, paid, slashed, 2× HCS | **11/11** | 13:08 |
 | Phase 2 (`phase2-e2e.mjs`) | + wrong funder 403, budget from chain, unbonded 402, screenshot, DUPLICATE unpaid, session reward, dev-token 401, developer review pays, exact wallet math, P&L | **16/16** | 15:28 (after fixes) |
 | Failure paths (`failures-e2e.mjs`) | model down (no fee), fee fails, payout fails, low budget cap, used-up skip, sessions refused, exact tester pay | **7/7** | 15:13 |
+| **Mainnet first campaign (`mainnet-campaign.mjs`)** | fund, bond, register, REPRODUCED + paid, NOT_REPRODUCED + slashed, wallet, bond, 2× HCS | **9/9** | 18:08 |
+| Phase 2 regression on latest code | same as Phase 2 | **16/16** | 17:40 |
 | Verifier matrix (`robustness.mjs 3`) | 11 cases × 3 runs + 2 dedupe checks | **33/33**, dedupe 2/2 | 15:20 |
 | Matrix re-run after severity rubric (`robustness.mjs 3 notes-`) | 8 cases × 3 runs | **24/24**, identical severities | 15:26 |
 
@@ -31,4 +33,3 @@ Latest run of every suite (testnet). Raw matrix output: `progress/robustness-*.j
 ## Known gaps
 - Teammate's real tester package and real Turnstile/BotD keys not yet integrated.
 - Only two demo apps; real third-party apps (SPAs with client routing, heavy auth) untested until real campaigns.
-- Mainnet not run yet.

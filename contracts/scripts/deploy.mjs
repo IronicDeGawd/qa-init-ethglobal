@@ -29,8 +29,8 @@ out.usdcTokenId = tokenId.toString();
 out.usdcEvm = '0x' + tokenId.toSolidityAddress();
 
 // Fee treasury: a separate account so fees are visible apart from the agent's float.
-let treasuryId = process.env.TREASURY_ACCOUNT_ID;
-if (!treasuryId && NETWORK === 'mainnet') treasuryId = OPERATOR_ID;
+// TREASURY_ACCOUNT_ID is the MAINNET fee account; testnet always gets a fresh receive-only treasury.
+let treasuryId = NETWORK === 'mainnet' ? (process.env.TREASURY_ACCOUNT_ID || OPERATOR_ID) : process.env.TESTNET_TREASURY_ACCOUNT_ID;
 if (!treasuryId) {
   const k = PrivateKey.generateECDSA();
   treasuryId = (await (await new AccountCreateTransaction().setECDSAKeyWithAlias(k)
@@ -44,7 +44,7 @@ const treasuryEvm = out.treasuryEvm || '0x' + AccountId.fromString(treasuryId).t
 const { abi, bytecode } = await compile(new URL('../src/CampaignEscrow.sol', import.meta.url).pathname, 'CampaignEscrow');
 const contractId = await deploy(client, bytecode,
   new ContractFunctionParameters().addAddress(out.usdcEvm).addAddress(treasuryEvm),
-  { initialHbar: NETWORK === 'mainnet' ? 20 : 20 }); // HBAR float for scheduled refunds
+  { initialHbar: NETWORK === 'mainnet' ? 10 : 20 }); // HBAR float for scheduled refunds (~0.6 HBAR each; top up as needed)
 out.escrowContractId = contractId.toString();
 out.escrowEvm = '0x' + contractId.toSolidityAddress();
 

@@ -1,0 +1,19 @@
+{
+  "network": "mainnet",
+  "deployedAt": "2026-12-05T12:27:15.294Z",
+  "usdcTokenId": "0.0.456858",
+  "usdcEvm": "0x000000000000000000000000000000000006f89a",
+  "treasuryAccountId": "0.0.10977610",
+  "escrowContractId": "0.0.10978020",
+  "escrowEvm": "0x0000000000000000000000000000000000a782e4",
+  "verdictsTopicId": "0.0.10978021",
+  "ledgerTopicId": "0.0.10978022",
+  "links": {
+    "escrow": "https://hashscan.io/mainnet/contract/0.0.10978020",
+    "verdicts": "https://hashscan.io/mainnet/topic/0.0.10978021",
+    "ledger": "https://hashscan.io/mainnet/topic/0.0.10978022",
+    "profile": "https://hashscan.io/mainnet/topic/0.0.10978023"
+  },
+  "uaid": "uaid:aid:9734LqDiLk9BhjmgV5k8zB5s1PPiKoAnKtmk6yVVsqYzvp9VjfjXUow8TJucaP6hcZ;uid=verifier;registry=qa-init;nativeId=hedera:mainnet:0.0.10978013",
+  "agentProfileTopicId": "0.0.10978023"
+}

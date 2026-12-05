@@ -1,0 +1,35 @@
+{
+ "startedAt": "2026-12-05T12:31:09.120Z",
+ "txs": {
+  "createCampaign": "0.0.10978024@1796473912.792179255",
+  "stakeBond": "0.0.10978025@1796473935.121537468"
+ },
+ "campaign": {
+  "id": "c_49bd5af355fe7cad",
+  "chainCampaignId": 1
+ },
+ "reports": [
+  {
+   "id": "r_5d71638117afc65e",
+   "verdict": "NOT_REPRODUCED",
+   "hcsSeq": 2,
+   "reason": "The replay clicked Add to cart, Add skin, and Checkout without errors, and the final page showed Items: 2 and Total: $16.00, not 0 and $0."
+  },
+  {
+   "id": "r_8a9b8a314fcd7847",
+   "verdict": "REPRODUCED",
+   "severity": "high",
+   "payoutTx": "0.0.10978013@1796473966.901537387",
+   "hcsSeq": 1,
+   "reason": "After adding 3 items, applying WELCOME5 and clicking Checkout, the agent saw the reported 'rate' TypeError and no total appeared, so checkout could not be completed."
+  }
+ ],
+ "pnl": {
+  "revenueUsd": 0.35,
+  "costsUsd": 0.050208,
+  "profitUsd": 0.299792,
+  "paidToTestersUsd": 1.5,
+  "reportsVerified": 2
+ },
+ "finishedAt": "2026-12-05T12:34:56.463Z"
+}
