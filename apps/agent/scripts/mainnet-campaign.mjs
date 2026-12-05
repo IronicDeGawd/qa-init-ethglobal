@@ -40,7 +40,7 @@ async function newAccount(label, hbar, usdc) {
 }
 
 async function testerSession(browser, campaignId, testerId, actions, report) {
-  const s = await api('POST', '/api/tester-sessions', { campaignId, testerId, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', botd: { bot: false } });
+  const s = await api('POST', '/api/tester-sessions', { campaignId, testerId, testerKey, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', botd: { bot: false } });
   const page = await browser.newPage(); const consoleErrors = [];
   page.on('pageerror', (e) => consoleErrors.push(String(e.message)));
   await page.goto(APP + '/'); await page.addScriptTag({ content: rrwebSrc });
@@ -71,7 +71,7 @@ check('tester stakes the 0.50 USDC bond', bonded.status === 'SUCCESS', `${HASHSC
 await sleep(5000);
 
 const campaign = await api('POST', '/api/campaigns', { appUrl: APP + '/', developerAccountId: dev.id, chainCampaignId, payouts });
-const { id: testerId } = await api('POST', '/api/testers', { hederaAccountId: tester.id, evmAddress: tester.evm, github: 'qa-init-demo' });
+const { id: testerId, testerKey } = await api('POST', '/api/testers', { hederaAccountId: tester.id, evmAddress: tester.evm, github: 'qa-init-demo' });
 check('campaign registered (budget read from chain)', campaign.budgetUsdc === BUDGET / 1e6, `${campaign.id} chain #${chainCampaignId}`);
 record.campaign = { id: campaign.id, chainCampaignId };
 

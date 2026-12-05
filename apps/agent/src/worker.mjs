@@ -72,11 +72,18 @@ async function settle({ campaign, tester, verdict, severity, verdictHash, ctx, l
       out.entries.push(await ledger('FEE', +(amount * chain.FEE_RATE).toFixed(6), { ...ctx, txId: p.txId, note: '10% payout fee' }));
       await q('UPDATE testers SET earned_usdc = earned_usdc + $2 WHERE id=$1', [tester.id, amount]);
     }
-  } else if (verdict === 'NOT_REPRODUCED' && await chain.hasBond(tester.evm_address)) {
-    const s = await chain.slash(tester.evm_address, verdictHash);
-    out.txIds.push(s.txId);
-    out.entries.push(await ledger('SLASH', chain.SLASH_USDC, { ...ctx, txId: s.txId, note: `bond slash ${tester.hedera_account_id}` }));
-    await q('UPDATE testers SET bond_usdc = GREATEST(bond_usdc - $2, 0) WHERE id=$1', [tester.id, chain.SLASH_USDC]);
+  } else if (verdict === 'NOT_REPRODUCED') {
+    if (await chain.hasBond(tester.evm_address)) {
+      const s = await chain.slash(tester.evm_address, verdictHash);
+      out.txIds.push(s.txId);
+      out.entries.push(await ledger('SLASH', chain.SLASH_USDC, { ...ctx, txId: s.txId, note: `bond slash ${tester.hedera_account_id}` }));
+      await q('UPDATE testers SET bond_usdc = GREATEST(bond_usdc - $2, 0) WHERE id=$1', [tester.id, chain.SLASH_USDC]);
+    } else {
+      // The escrow lets a tester withdraw the bond at any time, so the slash can be dodged. The tester is blocked instead.
+      out.note = 'bond was withdrawn before the verdict: nothing to slash, tester blocked';
+      await q('UPDATE testers SET blocked_reason=$2 WHERE id=$1 AND blocked_reason IS NULL',
+        [tester.id, `bond withdrawn before a NOT_REPRODUCED verdict (report ${ctx.reportId})`]);
+    }
   }
   return out;
 }

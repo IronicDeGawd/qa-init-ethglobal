@@ -44,7 +44,7 @@ async function fundCampaign(dev, micro) {
 }
 // The recorded crash session, posted into a fresh tester session, then reported.
 async function report(campaignId, testerId, rec) {
-  const s = await api('POST', '/api/tester-sessions', { campaignId, testerId, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', botd: { bot: false } });
+  const s = await api('POST', '/api/tester-sessions', { campaignId, testerId, testerKey, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', botd: { bot: false } });
   if (s.status >= 400) return { refused: s.status };
   const auth = { authorization: `Bearer ${s.body.token}` };
   await must(api('POST', `/api/tester-sessions/${s.body.sessionId}/events`, { seq: 0, events: rec.events, consoleErrors: rec.consoleErrors, failedRequests: [] }, auth));
@@ -68,8 +68,8 @@ const remaining = async (cid) => (await onchainCampaign(cid)).remaining;
 const dev = await newAccount(12_000_000);
 const tester = await newAccount(1_000_000);
 await sleep(4000);
-await must(api('POST', '/api/testers', { hederaAccountId: tester.id, evmAddress: tester.evm }));
-const { id: testerId } = await must(api('POST', '/api/testers', { hederaAccountId: tester.id, evmAddress: tester.evm }));
+const { testerKey } = await must(api('POST', '/api/testers', { hederaAccountId: tester.id, evmAddress: tester.evm }));
+const { id: testerId } = await must(api('POST', '/api/testers', { hederaAccountId: tester.id, evmAddress: tester.evm })); // registering twice returns the same id
 await approveToken(tester.client, token, tester.id, dep.escrowContractId, 500_000);
 await exec(tester.client, dep.escrowContractId, 'stakeBond', new ContractFunctionParameters().addUint256(500_000));
 const A = await fundCampaign(dev, 10_000_000);

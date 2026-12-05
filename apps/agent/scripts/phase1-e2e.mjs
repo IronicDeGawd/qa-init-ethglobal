@@ -36,7 +36,7 @@ async function newAccount(usdc) {
 
 // A tester session recorded the way the qa-init package does it: rrweb on the page, batches to the API.
 async function testerSession(browser, campaignId, testerId, actions, report) {
-  const s = await api('POST', '/api/tester-sessions', { campaignId, testerId, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', botd: { bot: false } });
+  const s = await api('POST', '/api/tester-sessions', { campaignId, testerId, testerKey, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', botd: { bot: false } });
   const page = await browser.newPage();
   const consoleErrors = [];
   page.on('pageerror', (e) => consoleErrors.push(String(e.message)));
@@ -73,7 +73,7 @@ check('tester stakes 0.50 bond', bonded.status === 'SUCCESS', bonded.txId);
 const payouts = { session: 0.25, bug: { low: 1, medium: 2, high: 3 } };
 const campaign = await api('POST', '/api/campaigns', { appUrl: APP + '/', developerAccountId: dev.id, chainCampaignId, budgetUsdc: 10, payouts,
   endsAt: new Date(Date.now() + 3600e3).toISOString() });
-const { id: testerId } = await api('POST', '/api/testers', { hederaAccountId: tester.id, evmAddress: tester.evm, github: 'sim-tester' });
+const { id: testerId, testerKey } = await api('POST', '/api/testers', { hederaAccountId: tester.id, evmAddress: tester.evm, github: 'sim-tester' });
 check('campaign + tester registered in API', !!campaign.id && !!testerId, `${campaign.id} chain #${chainCampaignId}`);
 
 // ---------------------------------------------------------------- 3. two tester sessions

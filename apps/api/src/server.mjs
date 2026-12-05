@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { bodyLimit } from 'hono/body-limit';
 import { serve } from '@hono/node-server';
 import { q, one, newId, sha256, enqueue, migrate } from '@qa-init/db';
 import { deployment, onchainCampaign, hasBond, evmOf, NETWORK, HASHSCAN } from '@qa-init/hedera';
@@ -18,6 +19,22 @@ const MAX_REPORTS_PER_SESSION = 5;
 const MIN_EVENTS_FOR_SESSION_REVIEW = 20;
 const SKIP_CHAIN_CHECKS = process.env.SKIP_CHAIN_CHECKS === '1'; // local UI dev only
 const err = (c, status, message) => c.json({ error: message }, status);
+
+// Size and rate limits for everything that writes. rrweb batches with a full page snapshot can be large, hence 5 MB.
+const MAX_BODY_BYTES = 5 * 1024 * 1024;
+const WRITES_PER_MINUTE = Number(process.env.RATE_LIMIT_PER_MIN || 240);
+app.use('/api/*', bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => err(c, 413, 'request body too large') }));
+const hits = new Map(); // ip -> { n, resetAt }
+app.use('/api/*', async (c, next) => {
+  if (c.req.method === 'GET' || c.req.method === 'OPTIONS') return next();
+  const ip = (c.req.header('x-forwarded-for') || '').split(',')[0].trim() || c.env?.incoming?.socket?.remoteAddress || 'unknown';
+  const now = Date.now();
+  const h = hits.get(ip);
+  if (!h || h.resetAt <= now) hits.set(ip, { n: 1, resetAt: now + 60_000 });
+  else if (++h.n > WRITES_PER_MINUTE) return err(c, 429, 'too many requests, slow down');
+  if (hits.size > 10_000) for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k);
+  return next();
+});
 
 async function verifyTurnstile(token) {
   if (!token) return false;
@@ -113,9 +130,11 @@ app.post('/api/testers', async (c) => {
     if (!evm || evm !== b.evmAddress.toLowerCase()) return err(c, 400, 'evmAddress does not belong to hederaAccountId');
   }
   const id = newId('t');
-  await q('INSERT INTO testers (id, hedera_account_id, evm_address, github) VALUES ($1,$2,$3,$4)',
-    [id, b.hederaAccountId, b.evmAddress.toLowerCase(), b.github ?? null]);
-  return c.json({ id }, 201);
+  // testerKey is shown once, like devToken: it proves later calls come from whoever registered this tester.
+  const testerKey = crypto.randomBytes(24).toString('base64url');
+  await q('INSERT INTO testers (id, hedera_account_id, evm_address, github, key_hash) VALUES ($1,$2,$3,$4,$5)',
+    [id, b.hederaAccountId, b.evmAddress.toLowerCase(), b.github ?? null, sha256(testerKey)]);
+  return c.json({ id, testerKey }, 201);
 });
 app.get('/api/testers/:id', async (c) => {
   const t = await one('SELECT * FROM testers WHERE id=$1', [c.req.param('id')]);
@@ -131,6 +150,8 @@ app.post('/api/tester-sessions', async (c) => {
   if (!campaign) return err(c, 404, 'campaign not found or not active');
   const tester = await one('SELECT * FROM testers WHERE id=$1', [b.testerId]);
   if (!tester) return err(c, 404, 'unknown tester id');
+  if (tester.key_hash && tester.key_hash !== sha256(String(b.testerKey ?? ''))) return err(c, 403, 'testerKey missing or wrong for this tester');
+  if (tester.blocked_reason) return err(c, 403, `tester is blocked: ${tester.blocked_reason}`);
   if (!(await verifyTurnstile(b.turnstileToken))) return err(c, 403, 'bot check failed');
   if (b.botd?.bot === true) return err(c, 403, 'automation detected');
   if (new Date(campaign.ends_at) < new Date()) return err(c, 410, 'campaign has ended');
@@ -177,7 +198,8 @@ app.post('/api/reports', async (c) => {
   if (!b.title || !b.actual) return err(c, 400, 'title and actual required');
   const { n } = await one('SELECT count(*)::int AS n FROM reports WHERE session_id=$1', [s.id]);
   if (n >= MAX_REPORTS_PER_SESSION) return err(c, 429, `at most ${MAX_REPORTS_PER_SESSION} reports per session`);
-  const tester = await one('SELECT evm_address FROM testers WHERE id=$1', [s.tester_id]);
+  const tester = await one('SELECT evm_address, blocked_reason FROM testers WHERE id=$1', [s.tester_id]);
+  if (tester.blocked_reason) return err(c, 403, `tester is blocked: ${tester.blocked_reason}`);
   if (!SKIP_CHAIN_CHECKS && !(await hasBond(tester.evm_address).catch(() => false))) return err(c, 402, 'tester bond is empty');
   const id = newId('r');
   await q(`INSERT INTO reports (id, session_id, campaign_id, tester_id, title, expected, actual, at_ts)
@@ -224,7 +246,9 @@ app.get('/api/agent/pnl', async (c) => {
 });
 
 // ---------------------------------------------------------------- start
-for (const f of ['001_init.sql', '002_harden.sql']) await migrate(await readFile(new URL(`../sql/${f}`, import.meta.url), 'utf8'));
+for (const f of ['001_init.sql', '002_harden.sql', '003_tester_keys.sql']) await migrate(await readFile(new URL(`../sql/${f}`, import.meta.url), 'utf8'));
 const port = Number(process.env.API_PORT || 18790);
-serve({ fetch: app.fetch, port });
-console.log(`qa-init API on :${port}`);
+// Loopback by default: a reverse proxy (Caddy) is the only public door. Set API_HOST=0.0.0.0 to expose it directly.
+const hostname = process.env.API_HOST || '127.0.0.1';
+serve({ fetch: app.fetch, port, hostname });
+console.log(`qa-init API on ${hostname}:${port}`);
