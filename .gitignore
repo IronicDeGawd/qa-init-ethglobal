@@ -11,3 +11,13 @@ coverage/
 *.log
 .DS_Store
 spikes/**/out/
+
+# local working notes (never committed)
+context/
+.claude/
+
+# local runtime data: spend ledger, demo account keys, run results, DB backups
+data/*
+!data/.gitkeep
+*.sql.gz
+*.zip

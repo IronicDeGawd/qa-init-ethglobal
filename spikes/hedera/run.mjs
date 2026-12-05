@@ -6,8 +6,7 @@
 //  5. contract schedules its own refund via HIP-1215 and the network runs it
 //  6. HCS: create topic, submit a verdict, read it back from the mirror node
 import { readFile } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import solc from 'solc';
 import {
@@ -17,7 +16,7 @@ import {
   AccountBalanceQuery, TopicCreateTransaction, TopicMessageSubmitTransaction,
 } from '@hashgraph/sdk';
 
-dotenv.config({ path: path.join(os.homedir(), '.qa-init', '.env') });
+dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)) });
 const net = process.env.HEDERA_NETWORK || 'testnet';
 if (net !== 'testnet') throw new Error('spike runs on testnet only');
 const mirror = 'https://testnet.mirrornode.hedera.com/api/v1';

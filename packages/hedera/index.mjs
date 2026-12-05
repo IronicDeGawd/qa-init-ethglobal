@@ -1,6 +1,6 @@
 // Shared Hedera helpers for contracts scripts, the API and the agent.
-import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import dotenv from 'dotenv';
 import solc from 'solc';
@@ -10,7 +10,7 @@ import {
   AccountAllowanceApproveTransaction, TokenAssociateTransaction,
 } from '@hashgraph/sdk';
 
-dotenv.config({ path: path.join(os.homedir(), '.qa-init', '.env'), quiet: true });
+dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
 
 export const NETWORK = process.env.HEDERA_NETWORK || 'testnet';
 export const MIRROR = NETWORK === 'mainnet'
@@ -39,13 +39,13 @@ export async function verifyOperatorKey(accountId = OPERATOR_ID, key = OPERATOR_
   return { ok: have.some((h) => h.endsWith(want) || want.endsWith(h)), accountKeyType: a.key?._type };
 }
 
-/** Client for any account (defaults to the operator from ~/.qa-init/.env). */
+/** Client for any account (defaults to the operator from the repo-root .env). */
 // Mainnet uses its own operator vars so a testnet key can never sign mainnet transactions by accident.
 export const OPERATOR_ID = NETWORK === 'mainnet' ? process.env.HEDERA_MAINNET_OPERATOR_ID : process.env.HEDERA_OPERATOR_ID;
 const OPERATOR_KEY = NETWORK === 'mainnet' ? process.env.HEDERA_MAINNET_OPERATOR_KEY : process.env.HEDERA_OPERATOR_KEY;
 
 export function makeClient(accountId = OPERATOR_ID, key = OPERATOR_KEY) {
-  if (!accountId || !key) throw new Error(`operator for ${NETWORK} not set in ~/.qa-init/.env`);
+  if (!accountId || !key) throw new Error(`operator for ${NETWORK} not set in the repo-root .env`);
   const c = NETWORK === 'mainnet' ? Client.forMainnet() : Client.forTestnet();
   return c.setOperator(AccountId.fromString(accountId), typeof key === 'string' ? parseKey(key) : key)
     .setDefaultMaxTransactionFee(new Hbar(100)).setDefaultMaxQueryPayment(new Hbar(2));

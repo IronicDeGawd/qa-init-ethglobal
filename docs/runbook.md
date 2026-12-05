@@ -1,12 +1,12 @@
 # Runbook
 
-All commands from the repo root unless noted. Secrets: `~/.qa-init/.env` (template: `.env.example`).
+All commands from the repo root unless noted. Secrets: `.env` at the repo root (template: `.env.example`).
 Network is chosen by `HEDERA_NETWORK` (default `testnet`).
 
 ## Setup
 ```bash
 corepack pnpm install
-# Postgres (local): role qa / db qa_init; DATABASE_URL in ~/.qa-init/.env
+# Postgres (local): role qa / db qa_init; DATABASE_URL in .env
 ```
 
 ## Run the services
@@ -28,14 +28,14 @@ Filter logs so keys never print: `... 2>&1 | grep -v -iE "privatekey|_key"`.
 - Matrix costs ~$0.02 per verification (full 3-round run ≈ $0.70). Use the filter for spot checks, e.g. `robustness.mjs 1 notes-delete`.
 - Ports used by tests: 4173 (demo shop), 4174 (Notely). Don't run two suites that use the same port at once.
 - `FAULT_INJECT=llm|fee|payout|slash` makes that step fail (test hook).
-- Results JSON: `~/.qa-init/robustness-<ts>.json`.
+- Results JSON: `data/robustness-<ts>.json`.
 
 ## Deploy (any network)
 ```bash
 HEDERA_NETWORK=mainnet node contracts/scripts/deploy.mjs          # Circle USDC + operator as treasury by default
 HEDERA_NETWORK=mainnet node apps/agent/scripts/register-identity.mjs
 ```
-EC2: `sudo DOMAIN=api.example.com bash deploy/setup-ec2.sh`, write `~/.qa-init/.env`, `sudo systemctl start qa-api qa-agent`.
+EC2: `sudo DOMAIN=api.example.com bash deploy/setup-ec2.sh`, write `.env` in the repo root, `sudo systemctl start qa-api qa-agent`.
 
 ## Gotchas
 - Mirror node lags our own txs by a few seconds; tests sleep 4–6 s before reading balances.

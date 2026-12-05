@@ -33,12 +33,12 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - Irony swapped HBAR → 8 native USDC on SaucerSwap (HashPack showed 0 for a while; chain confirmed 8 USDC).
 - HashPack exposes only the seed phrase, so the agent got its own account instead: ECDSA key generated on the buildbox (never printed), account `0.0.10978013` created by sending 2 HBAR to its public key (HashPack rejected EVM-address forms). Key verified against the account. Fees go to Irony's HashPack `0.0.10977610`.
 - ED25519 key support + key/account check before deploys (`2b34c7b`).
-- Regression on latest code: Phase 2 e2e **16/16** (`progress/runs/phase2-e2e_2026-12-05_1740.log`). DB backup in `~/.qa-init/backups/`.
+- Regression on latest code: Phase 2 e2e **16/16** (`docs/progress/runs/phase2-e2e_2026-12-05_1740.log`, local only). DB backup in `data/backups/`.
 
 ## Mainnet live (17:56–18:10)
 - Agent account funded with 100 HBAR + 5 USDC. Escrow deployed `0.0.10978020` (checks: token associated, agent = operator, treasury = Irony's HashPack). Topics `0.0.10978021` (verdicts) / `0.0.10978022` (ledger). Deploy cost ~49 HBAR (gas limit too generous; noted).
 - HCS-14 identity on mainnet, profile topic `0.0.10978023`.
 - Separate mainnet API (port 18791) + agent + DB `qa_init_mainnet`; testnet stack keeps running for tests.
-- First real campaign: **9/9**. Real bug paid 1.5 USDC, fake report slashed, both verdicts on HCS. Treasury +$0.35, agent costs $0.05, profit $0.30. Log: `progress/runs/mainnet-campaign_2026-12-05_1801.json`.
+- First real campaign: **9/9**. Real bug paid 1.5 USDC, fake report slashed, both verdicts on HCS. Treasury +$0.35, agent costs $0.05, profit $0.30. Log: `docs/progress/runs/mainnet-campaign_2026-12-05_1801.json`.
 - **Phase 2 exit check passed.**
 - 18:36 check: HIP-1215 auto-refund ran on mainnet. Campaign #1 Ended, 1.25 USDC returned to the developer, float cost ~0.10 HBAR. Full mainnet lifecycle (fund → verify → pay/slash → HCS → refund) proven.

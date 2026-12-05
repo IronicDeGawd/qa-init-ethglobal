@@ -2,8 +2,7 @@
 // ROUNDS times, and score verdicts against what a correct verifier must say. Also checks dedupe.
 // Usage: node scripts/robustness.mjs [rounds=3] [caseFilter]
 import { readFile, writeFile } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { verifyReport, findDuplicate } from '../src/verify.mjs';
 import { serve as serveShop } from '../../../examples/demo-shop/server.mjs';
@@ -115,7 +114,7 @@ if (byId['notes-crash'] && byId['notes-delete'] && byId['notes-name']) {
 await browser.close(); shop.close(); notes.close();
 
 const total = results.reduce((a, r) => a + r.pass, 0); const max = results.length * ROUNDS;
-const out = path.join(os.homedir(), '.qa-init', `robustness-${Date.now()}.json`);
+const out = fileURLToPath(new URL(`../../../data/robustness-${Date.now()}.json`, import.meta.url));
 await writeFile(out, JSON.stringify({ rounds: ROUNDS, results, dedupe, costUsd: cost }, null, 2));
 console.log(`\nverdicts correct: ${total}/${max} (${Math.round((100 * total) / max)}%), dedupe ${dedupe.filter((d) => d.ok).length}/${dedupe.length}, LLM $${cost.toFixed(3)}\nfull results: ${out}`);
 process.exit(0);

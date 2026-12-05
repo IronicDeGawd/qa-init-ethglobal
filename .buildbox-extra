@@ -1,2 +1,0 @@
-# Files this project keeps OUTSIDE its folder go in ~/.qa-init/ : that is copied with the project automatically.
-# Anything else outside: one path per line below, or it is left behind when the owner copies the project.
