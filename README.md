@@ -25,8 +25,10 @@ Built for **ETHGlobal Agentic Markets (Dec 2026)**, targeting Hedera's **Most Pr
 | `packages/hedera/`, `packages/db/` | Shared Hedera and Postgres helpers |
 | `examples/` | Demo apps with planted bugs (shop, Notely) |
 | `deploy/` | EC2 setup, systemd, Caddy |
-| `context/` | **Start here:** PRD snapshot, architecture, decisions, deployments, runbook |
-| `progress/` | Status, timeline, test results |
+| `spikes/` | Phase 0 feasibility spikes (kept for reference) |
+| `docs/` | **Start here:** PRD snapshot, architecture, decisions, deployments, runbook |
+| `docs/progress/` | Status, timeline, test results |
+| `data/` | Local runtime files (spend ledger, run results, backups); not committed |
 
 ## Status
 
@@ -36,8 +38,8 @@ Built for **ETHGlobal Agentic Markets (Dec 2026)**, targeting Hedera's **Most Pr
 - [ ] Phase 3: extensions (x402 re-verify, GitHub issues, regression tests, ENS)
 - [ ] Phase 4: submission
 
-Live status: [`progress/STATUS.md`](progress/STATUS.md).
+Live status: [`docs/progress/STATUS.md`](docs/progress/STATUS.md).
 
 ## Setup
 
-Secrets live in `~/.qa-init/.env` (never committed). See `.env.example`.
+Copy `.env.example` to `.env` at the repo root and fill it in (never committed). Then `corepack pnpm install`; see [`docs/runbook.md`](docs/runbook.md).

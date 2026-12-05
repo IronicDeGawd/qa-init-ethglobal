@@ -1,6 +1,6 @@
 <!-- Snapshot of the live PRD (Claude Doc, rev 30, exported 2026-12-05 ~16:00 IST). The live doc is the source of truth:
      https://claude.ai/artifact/RzcvM8DLDaMJnGnEjeJyWu
-     Where this file and context/architecture.md disagree, architecture.md describes what is actually built. -->
+     Where this file and docs/architecture.md disagree, architecture.md describes what is actually built. -->
 
 # qa-init — PRD (ETHGlobal Agentic Markets)
 

@@ -30,7 +30,7 @@ Newest last. Each line: what, why. Change a decision by adding a new line, not b
 - **Fixed severity rubric**: this model rejects `temperature`, and severity drives payouts.
 - **Scripts take Hedera SDK classes from `@qa-init/hedera`**: a second SDK copy (pulled in by the HCS-14 SDK) doesn't recognise keys from the first.
 
-- **Mainnet demo accounts keep their funds** (developer `0.0.10978024`, tester `0.0.10978025`) for further tests and the demo video; keys in `~/.qa-init/mainnet-demo-accounts.json`. Not swept back.
+- **Mainnet demo accounts keep their funds** (developer `0.0.10978024`, tester `0.0.10978025`) for further tests and the demo video; keys in `data/mainnet-demo-accounts.json` (gitignored). Not swept back.
 
 ## Open
 - Vague reports ("something is off") currently get NOT_REPRODUCED → slashed. Keep, or route to INCONCLUSIVE (no slash)? Waiting on Irony.

@@ -1,6 +1,6 @@
 # Test results
 
-Latest run of every suite (testnet). Raw matrix output: `progress/robustness-*.json`.
+Latest run of every suite (testnet). Raw matrix output: `docs/progress/robustness-*.json`.
 
 | Suite | Checks | Result | When (IST) |
 | --- | --- | --- | --- |
