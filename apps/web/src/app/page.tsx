@@ -1,10 +1,12 @@
+import { FullWidth } from "@/components/shell";
 import { LiveBooks } from "@/components/landing/live-books";
 import { ReplayExample } from "@/components/landing/replay-example";
 import { Hero, HowItWorks, LandingFooter, LandingNav, PricingAndVerdicts, SectionTitle, TwoWaysToEarn } from "@/components/landing/sections";
 
 export default function Home() {
   return (
-    <main className="mx-auto w-full max-w-[1160px] px-5 sm:px-8">
+    <FullWidth>
+    <div className="mx-auto w-full max-w-[1160px] px-5 sm:px-8">
       <LandingNav />
       <Hero />
       <ReplayExample />
@@ -18,6 +20,7 @@ export default function Home() {
         <LiveBooks />
       </section>
       <LandingFooter />
-    </main>
+    </div>
+    </FullWidth>
   );
 }

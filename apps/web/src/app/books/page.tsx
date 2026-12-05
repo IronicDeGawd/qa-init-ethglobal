@@ -8,8 +8,8 @@ export const metadata: Metadata = {
 
 export default function BooksPage() {
   return (
-    <main className="mx-auto w-full max-w-[1180px] px-4 py-8 sm:px-7">
+    <div className="mx-auto w-full max-w-[1180px] px-4 py-8 sm:px-7">
       <AgentBooks />
-    </main>
+    </div>
   );
 }
