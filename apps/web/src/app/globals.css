@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+/* qa-init tokens. Verdict colours (ok / no / wait / info) are used for verdicts and money direction only;
+   violet marks things you can act on. */
+@theme {
+  --color-bg: #131316;
+  --color-panel: #1a1a1f;
+  --color-raise: #212127;
+  --color-line: #2c2c34;
+  --color-text: #ededf0;
+  --color-mute: #a0a0ab;
+  --color-dim: #8a8a96;
+  --color-violet: #8b93f2;
+  --color-ok: #74d39a;
+  --color-no: #f08a8a;
+  --color-wait: #e7c06b;
+  --color-info: #7fb5f5;
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-violet);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
