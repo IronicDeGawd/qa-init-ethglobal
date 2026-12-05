@@ -1,0 +1,19 @@
+{
+  "name": "@qa-init/agent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/worker.mjs",
+    "test:e2e": "node scripts/phase1-e2e.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@hashgraph/sdk": "^2.81.0",
+    "@qa-init/db": "workspace:*",
+    "@qa-init/hedera": "workspace:*",
+    "dotenv": "^18.0.10",
+    "ethers": "^6.13.0",
+    "playwright": "^1.65.2",
+    "rrweb": "^2.3.1"
+  }
+}
