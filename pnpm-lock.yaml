@@ -108,6 +108,12 @@ importers:
         specifier: workspace:*
         version: link:../packages/hedera
 
+  examples/demo-shop-tester:
+    dependencies:
+      qa-init:
+        specifier: workspace:*
+        version: link:../../packages/tester-sdk
+
   packages/db:
     dependencies:
       dotenv:

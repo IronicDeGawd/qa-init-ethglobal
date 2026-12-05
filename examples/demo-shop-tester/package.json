@@ -1,0 +1,13 @@
+{
+  "name": "@qa-init/demo-shop-tester",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node server.mjs",
+    "test:e2e": "node scripts/e2e.mjs"
+  },
+  "dependencies": {
+    "qa-init": "workspace:*"
+  }
+}
