@@ -57,7 +57,7 @@ app.get('/health', (c) => c.json({ ok: true }));
 app.get('/api/agent', (c) => {
   const d = deployment();
   return c.json({ network: NETWORK, escrowContractId: d.escrowContractId, usdcTokenId: d.usdcTokenId, verdictsTopicId: d.verdictsTopicId,
-    ledgerTopicId: d.ledgerTopicId, agentProfileTopicId: d.agentProfileTopicId, links: { ...d.links, hashscan: HASHSCAN },
+    ledgerTopicId: d.ledgerTopicId, agentProfileTopicId: d.agentProfileTopicId, uaid: d.uaid, links: { ...d.links, hashscan: HASHSCAN },
     fees: { payoutFeeRate: 0.1, reportFeeUsdc: 0.05, bondUsdc: 0.5, slashUsdc: 0.1 } });
 });
 

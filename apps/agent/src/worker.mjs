@@ -102,7 +102,7 @@ export async function handleVerifyReport(browser, { reportId }) {
   }
   entries.push(await ledger('LLM_COST', -llm, { ...ctx, note: 'Sonnet plan + Haiku judge' }));
   const verdictMsg = {
-    type: 'qa-init/verdict', v: 1, reportId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,
+    type: 'qa-init/verdict', v: 1, agent: chain.dep.uaid ?? null, reportId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,
     tester: tester.hedera_account_id, verdict, severity: v.severity ?? null, reason, duplicateOf, reviewedBy: 'agent',
     reportHash, evidenceHash: sha256(JSON.stringify(v.evidence)), ms: Date.now() - t0, at: new Date().toISOString(),
   };
@@ -125,7 +125,7 @@ export async function handleReviewDecision({ reportId, decision, severity, note 
   if (report.verdict !== 'INCONCLUSIVE') return;
   const ctx = { campaignId: campaign.id, reportId };
   const reason = `Developer review: ${decision}${note ? ` — ${note}` : ''}`;
-  const verdictMsg = { type: 'qa-init/verdict', v: 1, reportId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,
+  const verdictMsg = { type: 'qa-init/verdict', v: 1, agent: chain.dep.uaid ?? null, reportId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,
     tester: tester.hedera_account_id, verdict: decision, severity, reason, reviewedBy: 'developer', previous: 'INCONCLUSIVE', at: new Date().toISOString() };
   const verdictHash = sha256(JSON.stringify(verdictMsg));
   const s = await settle({ campaign, tester, verdict: decision, severity, verdictHash, ctx });
@@ -152,7 +152,7 @@ export async function handleReviewSession({ sessionId }) {
   if (costUsd) entries.push(await ledger('LLM_COST', -costUsd, { campaignId: campaign.id, note: `session review ${sessionId}` }));
   let payoutTx = null; let hcsSeq = null;
   if (accepted) {
-    const verdictMsg = { type: 'qa-init/session', v: 1, sessionId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,
+    const verdictMsg = { type: 'qa-init/session', v: 1, agent: chain.dep.uaid ?? null, sessionId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,
       tester: tester.hedera_account_id, verdict: 'ACCEPTED', reason, stats, at: new Date().toISOString() };
     const verdictHash = sha256(JSON.stringify(verdictMsg));
     const p = await chain.payout(campaign.chain_campaign_id, tester.evm_address, amount, verdictHash);

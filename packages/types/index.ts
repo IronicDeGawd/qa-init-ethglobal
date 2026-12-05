@@ -99,7 +99,7 @@ export type ReviewReportReq = { decision: 'REPRODUCED' | 'NOT_REPRODUCED'; sever
 
 export type AgentInfo = {
   network: 'testnet' | 'mainnet'; escrowContractId: string; usdcTokenId: string;
-  verdictsTopicId: string; ledgerTopicId: string; agentProfileTopicId?: string;
+  verdictsTopicId: string; ledgerTopicId: string; agentProfileTopicId?: string; uaid?: string; // HCS-14 Universal Agent ID
   fees: { payoutFeeRate: number; reportFeeUsdc: number; bondUsdc: number; slashUsdc: number };
 };
 export type AgentPnl = { revenueUsd: number; costsUsd: number; profitUsd: number; paidToTestersUsd: number; reportsVerified: number };

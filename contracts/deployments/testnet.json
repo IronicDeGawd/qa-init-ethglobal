@@ -14,6 +14,9 @@
   "links": {
     "escrow": "https://hashscan.io/testnet/contract/0.0.11741687",
     "verdicts": "https://hashscan.io/testnet/topic/0.0.11741688",
-    "ledger": "https://hashscan.io/testnet/topic/0.0.11741689"
-  }
+    "ledger": "https://hashscan.io/testnet/topic/0.0.11741689",
+    "profile": "https://hashscan.io/testnet/topic/0.0.11742152"
+  },
+  "uaid": "uaid:aid:45DB5FNPGawNW2TUvPKzwcZEmRRdRJQerf5P5YkKKcvXn58kddadHiTu2XX6q7whCL;uid=verifier;registry=qa-init;nativeId=hedera:testnet:0.0.11727648",
+  "agentProfileTopicId": "0.0.11742152"
 }
