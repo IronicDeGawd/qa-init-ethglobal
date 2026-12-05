@@ -12,7 +12,8 @@ _Updated: Sat 2026-12-05 ~16:00 IST. Submission: Sun 2026-12-06, target 20:00 IS
 | 4 Submission | ⏳ not started |
 
 ## Blocked on Irony
-- [ ] Mainnet account + key in `~/.qa-init/.env` (`HEDERA_MAINNET_OPERATOR_ID/_KEY`), ~60 HBAR + ~5 USDC `0.0.456858`.
+- [x] Mainnet agent account `0.0.10978013` created, key on buildbox, verified.
+- [ ] Send ~58 HBAR + 5 USDC to `0.0.10978013`.
 - [ ] EC2 instance (Ubuntu, ports 22/443, SSH) + domain, or decide to run from the buildbox for the demo.
 - [ ] Policy: vague reports → keep NOT_REPRODUCED (slash) or INCONCLUSIVE (no slash)?
 - [ ] Public GitHub repo `qa-init` + add teammate (then Claude pushes).

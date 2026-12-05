@@ -28,3 +28,9 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 
 ## Housekeeping (15:50)
 - Added `context/` (PRD snapshot, architecture, decisions, deployments, runbook) and `progress/` (status, log, test results).
+
+## Mainnet accounts (16:39–17:40)
+- Irony swapped HBAR → 8 native USDC on SaucerSwap (HashPack showed 0 for a while; chain confirmed 8 USDC).
+- HashPack exposes only the seed phrase, so the agent got its own account instead: ECDSA key generated on the buildbox (never printed), account `0.0.10978013` created by sending 2 HBAR to its public key (HashPack rejected EVM-address forms). Key verified against the account. Fees go to Irony's HashPack `0.0.10977610`.
+- ED25519 key support + key/account check before deploys (`2b34c7b`).
+- Regression on latest code: Phase 2 e2e **16/16** (`progress/runs/phase2-e2e_2026-12-05_1740.log`). DB backup in `~/.qa-init/backups/`.
