@@ -247,6 +247,38 @@ export function pairSteps(ev: Evidence | undefined): StepPair[] {
   return rows;
 }
 
+/** "shop.example.com" from "https://shop.example.com/"; the input itself if it is not a URL. */
+export function appHost(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+/** Live campaigns first (soonest to end first), then ended ones (most recent first). */
+export function sortCampaigns<T extends Pick<Campaign, "status" | "endsAt">>(list: readonly T[], now: number): T[] {
+  const end = (c: T) => new Date(c.endsAt).getTime();
+  return [...list].sort((a, b) => {
+    const la = isLive(a, now);
+    const lb = isLive(b, now);
+    if (la !== lb) return la ? -1 : 1;
+    return la ? end(a) - end(b) : end(b) - end(a);
+  });
+}
+
+/** The one sentence at the top of the campaigns list. */
+export function listSentence(list: readonly Pick<Campaign, "status" | "endsAt">[], needsYou: number, now: number, net: Net): string {
+  if (list.length === 0) return `There are no campaigns on ${net} yet.`;
+  const live = list.filter((c) => isLive(c, now)).length;
+  const ended = list.length - live;
+  const head =
+    live === 0
+      ? `No campaign is running on ${net} right now; ${plural(ended, "campaign")} ${ended === 1 ? "has" : "have"} ended.`
+      : `${plural(live, "campaign")} ${live === 1 ? "is" : "are"} running on ${net}${ended ? `, ${ended} ended` : ""}.`;
+  return needsYou ? `${head} ${plural(needsYou, "report")} ${needsYou === 1 ? "is" : "are"} waiting for a developer's decision.` : head;
+}
+
 // ---------------------------------------------------------------- calls
 
 export class ApiError extends Error {

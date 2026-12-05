@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   apiBase,
+  appHost,
+  listSentence,
+  sortCampaigns,
   durationText,
   hashscanTxId,
   isLive,
@@ -112,6 +115,24 @@ test("pairSteps lines up both sides and flags agent steps that failed", () => {
   assert.equal(rows[1].agentNote, "failed: click #add (timeout)");
   assert.deepEqual(rows[2], { tester: 'Clicked "Pay"', agent: undefined, agentOk: undefined, agentNote: undefined });
   assert.deepEqual(pairSteps(undefined), []);
+});
+
+test("sortCampaigns puts running campaigns first, soonest ending first, then the most recently ended", () => {
+  const c = (id: string, endsAt: string) => ({ ...campaign, id, endsAt });
+  const sorted = sortCampaigns(
+    [c("old", "2026-12-04T00:00:00Z"), c("late", "2026-12-07T00:00:00Z"), c("recent", "2026-12-05T10:00:00Z"), c("soon", "2026-12-05T16:00:00Z")],
+    NOW_LIVE,
+  );
+  assert.deepEqual(sorted.map((x) => x.id), ["soon", "late", "recent", "old"]);
+});
+
+test("listSentence counts running and ended campaigns and waiting reports", () => {
+  const ended = { ...campaign, endsAt: "2026-12-01T00:00:00Z" };
+  assert.equal(listSentence([], 0, NOW_LIVE, "mainnet"), "There are no campaigns on mainnet yet.");
+  assert.equal(listSentence([campaign, ended, ended], 1, NOW_LIVE, "testnet"), "1 campaign is running on testnet, 2 ended. 1 report is waiting for a developer's decision.");
+  assert.equal(listSentence([ended], 0, NOW_LIVE, "testnet"), "No campaign is running on testnet right now; 1 campaign has ended.");
+  assert.equal(appHost("https://shop.example.com/"), "shop.example.com");
+  assert.equal(appHost("not a url"), "not a url");
 });
 
 test("reviewErrorText says what to do for each failure", () => {

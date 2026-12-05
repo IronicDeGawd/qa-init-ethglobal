@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Card, VerdictTag } from "@/components/ui";
 import {
+  appHost,
   DEFAULT_FEES,
   durationText,
   isLive,
@@ -25,32 +26,14 @@ import { BudgetSplit } from "./budget-split";
 import { Evidence } from "./evidence";
 import { HowItWorks } from "./how-it-works";
 import { DevKeyBox, NeedsYouCard, useDevKey } from "./review";
+import { formatWhen, useNow } from "./time";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 const TONE_TEXT: Record<Tone, string> = { ok: "text-ok", no: "text-no", wait: "text-wait", info: "text-info", mute: "text-mute" };
 
-/** The current time, only after mount, so the server and the browser never render different clocks. */
-function useNow(): number | null {
-  const [now, setNow] = useState<number | null>(null);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(t);
-  }, []);
-  return now;
-}
+const when = formatWhen;
 
-const when = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-};
+const hostOf = appHost;
 
 export function CampaignView({
   bundle,
