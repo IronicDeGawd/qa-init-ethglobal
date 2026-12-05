@@ -8,6 +8,7 @@ import { verifyReport, findDuplicate } from '../src/verify.mjs';
 import { serve as serveShop } from '../../../examples/demo-shop/server.mjs';
 import { serve as serveNotes } from '../../../examples/demo-notes/server.mjs';
 
+process.env.ALLOW_PRIVATE_APP_URLS ??= '1'; // this suite replays the demo apps on 127.0.0.1
 const ROUNDS = Number(process.argv[2] || 3);
 const FILTER = process.argv[3] || '';
 const rrwebSrc = await readFile(new URL('../node_modules/rrweb/dist/rrweb.umd.cjs', import.meta.url), 'utf8');

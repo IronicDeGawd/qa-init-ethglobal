@@ -7,6 +7,7 @@ import { cors } from 'hono/cors';
 import { serve } from '@hono/node-server';
 import { q, one, newId, sha256, enqueue, migrate } from '@qa-init/db';
 import { deployment, onchainCampaign, hasBond, evmOf, NETWORK, HASHSCAN } from '@qa-init/hedera';
+import { assertPublicUrl } from '@qa-init/netguard';
 
 const app = new Hono();
 app.use('*', cors({ origin: (o) => o || '*', allowHeaders: ['content-type', 'authorization', 'x-dev-token'], credentials: false }));
@@ -70,6 +71,7 @@ app.get('/api/campaigns/:id', async (c) => {
 app.post('/api/campaigns', async (c) => {
   const b = await c.req.json();
   if (!b.appUrl || !b.payouts || !b.developerAccountId || !b.chainCampaignId) return err(c, 400, 'appUrl, payouts, developerAccountId, chainCampaignId required');
+  try { await assertPublicUrl(b.appUrl); } catch (e) { return err(c, 400, `appUrl: ${e.message}`); }
   let budget = Number(b.budgetUsdc ?? 0); let endsAt = b.endsAt;
   if (!SKIP_CHAIN_CHECKS) {
     // The developer funds CampaignEscrow first; we trust the chain, not the request body.

@@ -1,6 +1,7 @@
 // Verify one bug report: Sonnet turns the tester's rrweb session into replay steps,
 // the agent replays them in its own browser on the normal app URL (never /tester),
 // Haiku judges REPRODUCED / NOT_REPRODUCED / INCONCLUSIVE and the severity.
+import { assertPublicUrl, guardContext } from '@qa-init/netguard';
 import { ask, json } from './llm.mjs';
 
 const TESTER_PATH = /^\/tester(\/|$)/;
@@ -49,6 +50,7 @@ export function compactSession(events, appUrl) {
 async function replay(browser, appUrl, steps, testAccount) {
   const fillValue = (v) => String(v ?? '').replaceAll('{{username}}', testAccount?.username ?? '').replaceAll('{{password}}', testAccount?.password ?? '');
   const ctx = await browser.newContext();
+  await guardContext(ctx); // same rule for redirects and everything the page loads
   const page = await ctx.newPage();
   const errors = []; const failedRequests = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -96,6 +98,7 @@ function askWithScreenshot(tier, system, text, maxTokens, screenshot) {
 }
 
 export async function verifyReport({ browser, appUrl, events, consoleErrors = [], failedRequests = [], report, testAccount = null }) {
+  await assertPublicUrl(appUrl); // before any model spend: a campaign must not point the agent at the server's own network
   const timeline = compactSession(events, appUrl);
   if (!timeline.length) {
     return { verdict: 'INCONCLUSIVE', reason: 'No recorded actions outside the sign-in page.', evidence: { timeline }, llmCostUsd: 0 };

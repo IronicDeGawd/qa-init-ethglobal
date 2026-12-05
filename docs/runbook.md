@@ -28,6 +28,9 @@ Filter logs so keys never print: `... 2>&1 | grep -v -iE "privatekey|_key"`.
 - Matrix costs ~$0.02 per verification (full 3-round run ≈ $0.70). Use the filter for spot checks, e.g. `robustness.mjs 1 notes-delete`.
 - Ports used by tests: 4173 (demo shop), 4174 (Notely). Don't run two suites that use the same port at once.
 - `FAULT_INJECT=llm|fee|payout|slash` makes that step fail (test hook).
+- The agent and the API refuse app URLs that are not on the public internet (loopback, private ranges, cloud metadata).
+  The e2e suites use demo apps on 127.0.0.1, so start the API and the agent with `ALLOW_PRIVATE_APP_URLS=1` for local
+  test runs. Never set it on a public deployment.
 - Results JSON: `data/robustness-<ts>.json`.
 
 ## Deploy (any network)

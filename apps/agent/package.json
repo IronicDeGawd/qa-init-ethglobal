@@ -12,6 +12,7 @@
     "@hashgraphonline/standards-sdk": "^0.1.192",
     "@qa-init/db": "workspace:*",
     "@qa-init/hedera": "workspace:*",
+    "@qa-init/netguard": "workspace:*",
     "dotenv": "^18.0.10",
     "ethers": "^6.13.0",
     "playwright": "^1.65.2",
