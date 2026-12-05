@@ -22,7 +22,9 @@ const net = process.env.HEDERA_NETWORK || 'testnet';
 if (net !== 'testnet') throw new Error('spike runs on testnet only');
 const mirror = 'https://testnet.mirrornode.hedera.com/api/v1';
 const operatorId = AccountId.fromString(process.env.HEDERA_OPERATOR_ID);
-const operatorKey = PrivateKey.fromStringECDSA(process.env.HEDERA_OPERATOR_KEY);
+const rawKey = process.env.HEDERA_OPERATOR_KEY.trim();
+// Portal gives a DER key (starts with 303); also accept raw hex.
+const operatorKey = rawKey.startsWith('303') ? PrivateKey.fromStringDer(rawKey) : PrivateKey.fromStringECDSA(rawKey);
 const client = Client.forTestnet().setOperator(operatorId, operatorKey);
 
 const results = {};
