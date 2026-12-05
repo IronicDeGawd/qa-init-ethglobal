@@ -1,0 +1,127 @@
+// The /tester page: tester ID, tester key, Cloudflare Turnstile, a BotD check and the consent note,
+// then POST /api/tester-sessions. Nothing is recorded on this page.
+import { h, getHost } from './dom.js';
+import { startSession } from '../api.js';
+import { messageFor } from '../core/errors.js';
+import { newSession, saveSession } from '../core/session.js';
+
+const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+let turnstileReady = null;
+
+function loadTurnstile() {
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  turnstileReady ??= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = TURNSTILE_SRC; s.async = true; s.defer = true;
+    s.onload = () => (window.turnstile ? resolve(window.turnstile) : reject(new Error('turnstile missing')));
+    s.onerror = () => { turnstileReady = null; reject(new Error('turnstile blocked')); };
+    document.head.append(s);
+  });
+  return turnstileReady;
+}
+
+/** BotD runs fully in the browser (monitoring ping off). If it cannot run, the API gets { bot: false, skipped: true }. */
+async function botCheck() {
+  try {
+    const { load } = await import('@fingerprintjs/botd');
+    const d = await load({ monitoring: false });
+    const r = d.detect();
+    return r.bot ? { bot: true, botKind: r.botKind } : { bot: false };
+  } catch (e) {
+    return { bot: false, skipped: true, reason: String(e?.message || e).slice(0, 120) };
+  }
+}
+
+/** Only same-site paths are allowed as the place to go after sign-in. */
+export function safeReturnPath(value, fallback = '/') {
+  const v = String(value || '');
+  return v.startsWith('/') && !v.startsWith('//') && !v.startsWith('/\\') ? v : fallback;
+}
+
+export function mountSignIn(cfg, storage) {
+  const { host, root } = getHost();
+  const botd = botCheck();
+  let token = null, widgetId = null, busy = false;
+
+  const err = h('div', { class: 'alert', role: 'alert', 'aria-live': 'assertive' });
+  const id = h('input', { id: 'qa-tester-id', class: 'mono', name: 'testerId', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', required: true, placeholder: 't_3f9a61c2' });
+  const key = h('input', { id: 'qa-tester-key', class: 'mono', name: 'testerKey', type: 'password', autocomplete: 'off', required: true });
+  const turnStatus = h('span', { class: 'hint' }, 'Loading the bot check from Cloudflare.');
+  const submit = h('button', { class: 'btn', type: 'submit' }, 'Start session');
+
+  // Turnstile renders in the page's own DOM (it does not support shadow roots) and is shown through a slot.
+  const slotted = h('div', { slot: 'turnstile' });
+  host.append(slotted);
+  const turn = h('div', { class: 'turn' }, h('slot', { name: 'turnstile' }), turnStatus);
+
+  const register = cfg.testerHomeUrl
+    ? h('span', { class: 'hint' }, 'No tester ID yet? ', h('a', { class: 'link', href: cfg.testerHomeUrl, target: '_blank', rel: 'noopener' }, 'Get one and stake the bond'),
+      '. The bond is a 0.50 USDC deposit; a report the agent cannot reproduce costs 0.10 USDC of it.')
+    : h('span', { class: 'hint' }, 'No tester ID yet? Register on the qa-init tester page and stake the bond first. The bond is a 0.50 USDC deposit; a report the agent cannot reproduce costs 0.10 USDC of it.');
+
+  const form = h('form', { class: 'surf', 'aria-labelledby': 'qa-signin-title', novalidate: true },
+    h('h2', { id: 'qa-signin-title' }, 'Start a tester session'),
+    h('p', {}, 'Only this session is recorded: your clicks, typing and errors on this site. Passwords are hidden, and normal visitors are never recorded.'),
+    h('label', { for: 'qa-tester-id' }, 'Tester ID', id),
+    h('label', { for: 'qa-tester-key' }, 'Tester key', key),
+    turn,
+    err,
+    submit,
+    register,
+  );
+  const page = h('div', { class: 'page' }, form);
+  root.append(page);
+  id.focus();
+
+  loadTurnstile().then((ts) => {
+    widgetId = ts.render(slotted, {
+      sitekey: cfg.turnstileSiteKey,
+      callback: (t) => { token = t; turnStatus.textContent = 'Bot check passed.'; },
+      'expired-callback': () => { token = null; turnStatus.textContent = 'The bot check expired. Tick it again.'; },
+      'error-callback': () => { token = null; turnStatus.textContent = 'The bot check could not run. Reload the page to try again.'; },
+    });
+    turnStatus.textContent = 'Bot check by Cloudflare Turnstile.';
+  }).catch(() => {
+    turnStatus.textContent = 'The bot check could not load. Allow challenges.cloudflare.com (an ad blocker may stop it), then reload.';
+  });
+
+  const resetTurnstile = () => {
+    token = null;
+    if (window.turnstile && widgetId != null) { try { window.turnstile.reset(widgetId); } catch { /* widget already gone */ } }
+  };
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    err.textContent = '';
+    const testerId = id.value.trim(), testerKey = key.value.trim();
+    if (!testerId || !testerKey) { err.textContent = 'Enter your tester ID and tester key.'; (testerId ? key : id).focus(); return; }
+    if (!token) { err.textContent = 'Finish the bot check first.'; return; }
+    busy = true; submit.disabled = true; submit.textContent = 'Starting session';
+    const r = await startSession(cfg.apiUrl, { campaignId: cfg.campaignId, testerId, testerKey, turnstileToken: token, botd: await botd });
+    if (r.ok && r.data?.sessionId && r.data?.token) {
+      saveSession(storage, newSession(r.data, { campaignId: cfg.campaignId, apiUrl: cfg.apiUrl }));
+      submit.textContent = 'Session started';
+      const back = safeReturnPath(new URLSearchParams(location.search).get('return'), cfg.returnTo);
+      location.assign(back);
+      return;
+    }
+    busy = false; submit.disabled = false; submit.textContent = 'Start session';
+    resetTurnstile(); // a Turnstile token works once
+    err.textContent = messageFor(r.ok ? { status: 500, error: 'no session in response' } : r, 'start');
+  });
+
+  return () => { page.remove(); slotted.remove(); if (window.turnstile && widgetId != null) { try { window.turnstile.remove(widgetId); } catch { /* gone */ } } };
+}
+
+/** Shown on /tester when a session is already running in this tab. */
+export function mountActiveNotice(cfg) {
+  const { root } = getHost();
+  const page = h('div', { class: 'page' },
+    h('div', { class: 'surf', role: 'region', 'aria-labelledby': 'qa-active-title' },
+      h('h2', { id: 'qa-active-title' }, 'Your tester session is running'),
+      h('p', {}, 'Recording pauses on this page. Go back to the app to keep testing, or end the session from the bar at the bottom.'),
+      h('a', { class: 'btn', href: cfg.returnTo }, 'Back to the app')));
+  root.append(page);
+  return () => page.remove();
+}
