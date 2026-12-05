@@ -24,7 +24,12 @@ export function parseKey(raw) {
 }
 
 /** Client for any account (defaults to the operator from ~/.qa-init/.env). */
-export function makeClient(accountId = process.env.HEDERA_OPERATOR_ID, key = process.env.HEDERA_OPERATOR_KEY) {
+// Mainnet uses its own operator vars so a testnet key can never sign mainnet transactions by accident.
+export const OPERATOR_ID = NETWORK === 'mainnet' ? process.env.HEDERA_MAINNET_OPERATOR_ID : process.env.HEDERA_OPERATOR_ID;
+const OPERATOR_KEY = NETWORK === 'mainnet' ? process.env.HEDERA_MAINNET_OPERATOR_KEY : process.env.HEDERA_OPERATOR_KEY;
+
+export function makeClient(accountId = OPERATOR_ID, key = OPERATOR_KEY) {
+  if (!accountId || !key) throw new Error(`operator for ${NETWORK} not set in ~/.qa-init/.env`);
   const c = NETWORK === 'mainnet' ? Client.forMainnet() : Client.forTestnet();
   return c.setOperator(AccountId.fromString(accountId), typeof key === 'string' ? parseKey(key) : key)
     .setDefaultMaxTransactionFee(new Hbar(100)).setDefaultMaxQueryPayment(new Hbar(2));
@@ -103,4 +108,5 @@ export async function contractCall(contractEvmOrId, data) {
   return (await res.json()).result;
 }
 
+export * from './escrow.mjs';
 export { ContractFunctionParameters, Hbar, AccountId, ContractId, PrivateKey };

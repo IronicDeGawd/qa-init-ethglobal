@@ -2,10 +2,14 @@
   "name": "@qa-init/api",
   "private": true,
   "type": "module",
-  "scripts": { "start": "node src/server.mjs", "dev": "node --watch src/server.mjs" },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "dev": "node --watch src/server.mjs"
+  },
   "dependencies": {
     "@hono/node-server": "^1.13.0",
     "@qa-init/db": "workspace:*",
+    "@qa-init/hedera": "workspace:^",
     "@qa-init/types": "workspace:*",
     "hono": "^4.6.0"
   }

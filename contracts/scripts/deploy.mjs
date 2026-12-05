@@ -6,17 +6,17 @@ import {
   AccountCreateTransaction, TokenCreateTransaction, TokenType, PrivateKey, AccountId, TokenId,
 } from '@hashgraph/sdk';
 import {
-  NETWORK, HASHSCAN, makeClient, compile, deploy, createTopic, ContractFunctionParameters, Hbar,
+  NETWORK, HASHSCAN, OPERATOR_ID, makeClient, compile, deploy, createTopic, ContractFunctionParameters, Hbar,
 } from '@qa-init/hedera';
 
 const client = makeClient();
-const operatorId = AccountId.fromString(process.env.HEDERA_OPERATOR_ID);
+const operatorId = AccountId.fromString(OPERATOR_ID);
 const out = { network: NETWORK, deployedAt: new Date().toISOString() };
 
 // USDC (real on mainnet, stand-in on testnet)
 let tokenId = process.env.USDC_TOKEN_ID && TokenId.fromString(process.env.USDC_TOKEN_ID);
+if (!tokenId && NETWORK === 'mainnet') tokenId = TokenId.fromString('0.0.456858'); // Circle USDC
 if (!tokenId) {
-  if (NETWORK === 'mainnet') throw new Error('USDC_TOKEN_ID required on mainnet');
   tokenId = (await (await new TokenCreateTransaction().setTokenName('Test USD Coin').setTokenSymbol('tUSDC')
     .setTokenType(TokenType.FungibleCommon).setDecimals(6).setInitialSupply(10_000_000_000) // 10,000 tUSDC
     .setTreasuryAccountId(operatorId).execute(client)).getReceipt(client)).tokenId;
@@ -27,8 +27,8 @@ out.usdcEvm = '0x' + tokenId.toSolidityAddress();
 
 // Fee treasury: a separate account so fees are visible apart from the agent's float.
 let treasuryId = process.env.TREASURY_ACCOUNT_ID;
+if (!treasuryId && NETWORK === 'mainnet') treasuryId = OPERATOR_ID;
 if (!treasuryId) {
-  if (NETWORK === 'mainnet') throw new Error('TREASURY_ACCOUNT_ID required on mainnet');
   const k = PrivateKey.generateECDSA();
   treasuryId = (await (await new AccountCreateTransaction().setECDSAKeyWithAlias(k)
     .setInitialBalance(new Hbar(1)).setMaxAutomaticTokenAssociations(-1).execute(client)).getReceipt(client)).accountId.toString();

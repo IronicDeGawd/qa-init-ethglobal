@@ -1,4 +1,4 @@
-// qa-init API (Phase 1). Implements the PRD's API contract.
+// qa-init API. Implements the PRD's API contract.
 // Runs next to the agent; the dashboard (Vercel) and the tester package call it.
 import crypto from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -6,12 +6,16 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { serve } from '@hono/node-server';
 import { q, one, newId, sha256, enqueue, migrate } from '@qa-init/db';
+import { deployment, onchainCampaign, hasBond, evmOf, NETWORK, HASHSCAN } from '@qa-init/hedera';
 
 const app = new Hono();
-app.use('*', cors({ origin: (o) => o || '*', allowHeaders: ['content-type', 'authorization'], credentials: false }));
+app.use('*', cors({ origin: (o) => o || '*', allowHeaders: ['content-type', 'authorization', 'x-dev-token'], credentials: false }));
 
 const TURNSTILE_SECRET = process.env.TURNSTILE_SECRET || '1x0000000000000000000000000000000AA'; // Cloudflare always-pass test secret
 const SESSION_HOURS = 2;
+const MAX_REPORTS_PER_SESSION = 5;
+const MIN_EVENTS_FOR_SESSION_REVIEW = 20;
+const SKIP_CHAIN_CHECKS = process.env.SKIP_CHAIN_CHECKS === '1'; // local UI dev only
 const err = (c, status, message) => c.json({ error: message }, status);
 
 async function verifyTurnstile(token) {
@@ -31,6 +35,13 @@ async function sessionFromAuth(c, sessionId) {
   return s;
 }
 
+/** Developer endpoints: the token returned once by POST /api/campaigns, sent as x-dev-token. */
+async function devCampaign(c, campaignId) {
+  const t = c.req.header('x-dev-token');
+  if (!t) return null;
+  return one('SELECT * FROM campaigns WHERE id=$1 AND dev_token_hash=$2', [campaignId, sha256(t)]);
+}
+
 const campaignOut = (r) => r && ({
   id: r.id, appUrl: r.app_url, status: r.status, budgetUsdc: Number(r.budget_usdc), spentUsdc: Number(r.spent_usdc),
   payouts: r.payouts, endsAt: r.ends_at, chainCampaignId: r.chain_campaign_id,
@@ -38,10 +49,17 @@ const campaignOut = (r) => r && ({
 const reportOut = (r) => ({
   id: r.id, sessionId: r.session_id, title: r.title, expected: r.expected, actual: r.actual, verdict: r.verdict,
   severity: r.severity ?? undefined, reason: r.reason ?? undefined, evidence: r.evidence ?? undefined,
-  payoutTx: r.payout_tx ?? undefined, hcsSeq: r.hcs_seq ?? undefined,
+  payoutTx: r.payout_tx ?? undefined, hcsSeq: r.hcs_seq ?? undefined, duplicateOf: r.duplicate_of ?? undefined,
+  reviewedBy: r.reviewed_by ?? undefined, screenshotUrl: r.screenshot ? `/api/reports/${r.id}/screenshot` : undefined,
 });
 
 app.get('/health', (c) => c.json({ ok: true }));
+app.get('/api/agent', (c) => {
+  const d = deployment();
+  return c.json({ network: NETWORK, escrowContractId: d.escrowContractId, usdcTokenId: d.usdcTokenId, verdictsTopicId: d.verdictsTopicId,
+    ledgerTopicId: d.ledgerTopicId, agentProfileTopicId: d.agentProfileTopicId, links: { ...d.links, hashscan: HASHSCAN },
+    fees: { payoutFeeRate: 0.1, reportFeeUsdc: 0.05, bondUsdc: 0.5, slashUsdc: 0.1 } });
+});
 
 // ---------------------------------------------------------------- campaigns
 app.get('/api/campaigns', async (c) => c.json((await q('SELECT * FROM campaigns ORDER BY created_at DESC')).rows.map(campaignOut)));
@@ -51,18 +69,34 @@ app.get('/api/campaigns/:id', async (c) => {
 });
 app.post('/api/campaigns', async (c) => {
   const b = await c.req.json();
-  if (!b.appUrl || !b.payouts || !b.endsAt || !b.developerAccountId) return err(c, 400, 'appUrl, payouts, endsAt, developerAccountId required');
-  // Phase 1: the dashboard funds on-chain first and passes chainCampaignId + budget. Phase 2 verifies via mirror node.
+  if (!b.appUrl || !b.payouts || !b.developerAccountId || !b.chainCampaignId) return err(c, 400, 'appUrl, payouts, developerAccountId, chainCampaignId required');
+  let budget = Number(b.budgetUsdc ?? 0); let endsAt = b.endsAt;
+  if (!SKIP_CHAIN_CHECKS) {
+    // The developer funds CampaignEscrow first; we trust the chain, not the request body.
+    const [oc, devEvm] = await Promise.all([onchainCampaign(b.chainCampaignId).catch(() => null), evmOf(b.developerAccountId).catch(() => null)]);
+    if (!oc || oc.status !== 1) return err(c, 400, 'campaign is not active on-chain');
+    if (!devEvm || oc.developer !== devEvm) return err(c, 403, 'on-chain campaign was funded by a different account');
+    budget = oc.remaining / 1e6; endsAt = new Date(oc.endsAt * 1000).toISOString();
+  }
+  const bug = b.payouts.bug || {};
+  if (!(bug.low >= 0 && bug.medium >= 0 && bug.high >= 0 && b.payouts.session >= 0)) return err(c, 400, 'payouts.session and payouts.bug.{low,medium,high} required');
   const id = newId('c');
-  const r = await one(`INSERT INTO campaigns (id, chain_campaign_id, developer_account, app_url, test_account, payouts, budget_usdc, ends_at)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-    [id, b.chainCampaignId ?? null, b.developerAccountId, b.appUrl.replace(/\/$/, ''), b.testAccount ?? null, b.payouts, b.budgetUsdc ?? 0, b.endsAt]);
-  return c.json(campaignOut(r), 201);
+  const devToken = crypto.randomBytes(24).toString('base64url');
+  try {
+    const r = await one(`INSERT INTO campaigns (id, chain_campaign_id, developer_account, app_url, test_account, payouts, budget_usdc, ends_at, dev_token_hash)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      [id, b.chainCampaignId, b.developerAccountId, b.appUrl.replace(/\/$/, ''), b.testAccount ?? null, b.payouts, budget, endsAt, sha256(devToken)]);
+    return c.json({ ...campaignOut(r), devToken }, 201);
+  } catch (e) {
+    if (e.code === '23505') return err(c, 409, 'this on-chain campaign is already registered');
+    throw e;
+  }
 });
 app.get('/api/campaigns/:id/sessions', async (c) => c.json((await q(
-  'SELECT id, campaign_id, tester_id, started_at, ended_at, event_count, verdict FROM sessions WHERE campaign_id=$1 ORDER BY started_at DESC',
+  'SELECT id, campaign_id, tester_id, started_at, ended_at, event_count, verdict, review_reason, payout_tx FROM sessions WHERE campaign_id=$1 ORDER BY started_at DESC',
   [c.req.param('id')])).rows.map((s) => ({ id: s.id, campaignId: s.campaign_id, testerId: s.tester_id, startedAt: s.started_at,
-  endedAt: s.ended_at ?? undefined, eventCount: s.event_count, verdict: s.verdict ?? undefined }))));
+  endedAt: s.ended_at ?? undefined, eventCount: s.event_count, verdict: s.verdict ?? undefined,
+  reviewReason: s.review_reason ?? undefined, payoutTx: s.payout_tx ?? undefined }))));
 app.get('/api/campaigns/:id/reports', async (c) => c.json((await q(
   'SELECT * FROM reports WHERE campaign_id=$1 ORDER BY created_at DESC', [c.req.param('id')])).rows.map(reportOut)));
 
@@ -72,6 +106,10 @@ app.post('/api/testers', async (c) => {
   if (!b.hederaAccountId || !b.evmAddress) return err(c, 400, 'hederaAccountId and evmAddress required');
   const existing = await one('SELECT * FROM testers WHERE hedera_account_id=$1', [b.hederaAccountId]);
   if (existing) return c.json({ id: existing.id });
+  if (!SKIP_CHAIN_CHECKS) {
+    const evm = await evmOf(b.hederaAccountId).catch(() => null);
+    if (!evm || evm !== b.evmAddress.toLowerCase()) return err(c, 400, 'evmAddress does not belong to hederaAccountId');
+  }
   const id = newId('t');
   await q('INSERT INTO testers (id, hedera_account_id, evm_address, github) VALUES ($1,$2,$3,$4)',
     [id, b.hederaAccountId, b.evmAddress.toLowerCase(), b.github ?? null]);
@@ -93,6 +131,10 @@ app.post('/api/tester-sessions', async (c) => {
   if (!tester) return err(c, 404, 'unknown tester id');
   if (!(await verifyTurnstile(b.turnstileToken))) return err(c, 403, 'bot check failed');
   if (b.botd?.bot === true) return err(c, 403, 'automation detected');
+  if (new Date(campaign.ends_at) < new Date()) return err(c, 410, 'campaign has ended');
+  if (!SKIP_CHAIN_CHECKS && !(await hasBond(tester.evm_address).catch(() => false))) {
+    return err(c, 402, 'stake the 0.50 USDC tester bond in CampaignEscrow before testing');
+  }
   const token = crypto.randomBytes(32).toString('base64url');
   const id = newId('s');
   const expiresAt = new Date(Date.now() + SESSION_HOURS * 3600e3);
@@ -117,6 +159,7 @@ app.post('/api/tester-sessions/:id/end', async (c) => {
   const s = await sessionFromAuth(c, c.req.param('id'));
   if (!s) return err(c, 401, 'invalid or expired session');
   await q('UPDATE sessions SET ended_at=now() WHERE id=$1', [s.id]);
+  if (s.event_count >= MIN_EVENTS_FOR_SESSION_REVIEW) await enqueue('review_session', { sessionId: s.id });
   return c.body(null, 204);
 });
 
@@ -125,6 +168,10 @@ app.post('/api/reports', async (c) => {
   const s = await sessionFromAuth(c, b.sessionId);
   if (!s) return err(c, 401, 'invalid or expired session');
   if (!b.title || !b.actual) return err(c, 400, 'title and actual required');
+  const { n } = await one('SELECT count(*)::int AS n FROM reports WHERE session_id=$1', [s.id]);
+  if (n >= MAX_REPORTS_PER_SESSION) return err(c, 429, `at most ${MAX_REPORTS_PER_SESSION} reports per session`);
+  const tester = await one('SELECT evm_address FROM testers WHERE id=$1', [s.tester_id]);
+  if (!SKIP_CHAIN_CHECKS && !(await hasBond(tester.evm_address).catch(() => false))) return err(c, 402, 'tester bond is empty');
   const id = newId('r');
   await q(`INSERT INTO reports (id, session_id, campaign_id, tester_id, title, expected, actual, at_ts)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
@@ -133,13 +180,44 @@ app.post('/api/reports', async (c) => {
   return c.json({ reportId: id }, 201);
 });
 
+// ---------------------------------------------------------------- developer review
+app.get('/api/reports/:id/screenshot', async (c) => {
+  const r = await one('SELECT screenshot FROM reports WHERE id=$1', [c.req.param('id')]);
+  if (!r?.screenshot) return err(c, 404, 'no screenshot');
+  return c.body(Buffer.from(r.screenshot, 'base64'), 200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' });
+});
+// INCONCLUSIVE reports wait for the developer: pay (with a severity) or reject (slashes the bond).
+app.post('/api/reports/:id/review', async (c) => {
+  const r = await one('SELECT * FROM reports WHERE id=$1', [c.req.param('id')]);
+  if (!r) return err(c, 404, 'not found');
+  if (!(await devCampaign(c, r.campaign_id))) return err(c, 401, 'x-dev-token for this campaign required');
+  if (r.verdict !== 'INCONCLUSIVE' || r.reviewed_by === 'developer') return err(c, 409, 'only unreviewed INCONCLUSIVE reports can be reviewed');
+  const b = await c.req.json();
+  if (!['REPRODUCED', 'NOT_REPRODUCED'].includes(b.decision)) return err(c, 400, 'decision must be REPRODUCED or NOT_REPRODUCED');
+  if (b.decision === 'REPRODUCED' && !['low', 'medium', 'high'].includes(b.severity)) return err(c, 400, 'severity required');
+  await q("UPDATE reports SET reviewed_by='developer' WHERE id=$1", [r.id]);
+  await enqueue('review_decision', { reportId: r.id, decision: b.decision, severity: b.severity ?? null, note: String(b.note ?? '').slice(0, 300) });
+  return c.json({ queued: true }, 202);
+});
+
 // ---------------------------------------------------------------- ledger
 app.get('/api/ledger', async (c) => c.json((await q('SELECT * FROM ledger ORDER BY at DESC LIMIT 500')).rows.map((l) => ({
   at: l.at, kind: l.kind, amountUsd: Number(l.amount_usd), txId: l.tx_id ?? undefined, hcsSeq: l.hcs_seq ?? undefined, note: l.note ?? undefined,
 }))));
 
+// The agent's profit and loss: revenue (fees + slashes) minus what it spends (LLM, gas, compute).
+app.get('/api/agent/pnl', async (c) => {
+  const rows = (await q('SELECT kind, sum(amount_usd)::float AS usd, count(*)::int AS n FROM ledger GROUP BY kind')).rows;
+  const by = Object.fromEntries(rows.map((r) => [r.kind, r]));
+  const revenue = (by.FEE?.usd ?? 0) + (by.SLASH?.usd ?? 0);
+  const costs = -((by.LLM_COST?.usd ?? 0) + (by.GAS_COST?.usd ?? 0) + (by.COMPUTE_COST?.usd ?? 0));
+  const reports = (await one("SELECT count(*)::int AS n FROM reports WHERE verdict <> 'PENDING'")).n;
+  return c.json({ revenueUsd: +revenue.toFixed(6), costsUsd: +costs.toFixed(6), profitUsd: +(revenue - costs).toFixed(6),
+    paidToTestersUsd: +(by.PAYOUT?.usd ?? 0).toFixed(6), reportsVerified: reports, byKind: by });
+});
+
 // ---------------------------------------------------------------- start
-await migrate(await readFile(new URL('../sql/001_init.sql', import.meta.url), 'utf8'));
+for (const f of ['001_init.sql', '002_harden.sql']) await migrate(await readFile(new URL(`../sql/${f}`, import.meta.url), 'utf8'));
 const port = Number(process.env.API_PORT || 18790);
 serve({ fetch: app.fetch, port });
 console.log(`qa-init API on :${port}`);
