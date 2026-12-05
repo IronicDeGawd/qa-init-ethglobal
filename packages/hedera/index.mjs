@@ -18,9 +18,25 @@ export const MIRROR = NETWORK === 'mainnet'
   : 'https://testnet.mirrornode.hedera.com/api/v1';
 export const HASHSCAN = `https://hashscan.io/${NETWORK}`;
 
-export function parseKey(raw) {
-  const k = raw.trim();
-  return k.startsWith('303') ? PrivateKey.fromStringDer(k) : PrivateKey.fromStringECDSA(k);
+/**
+ * Accepts DER (starts with 302e = ED25519, 3030 = ECDSA; the type is inside the encoding) or raw hex.
+ * Raw hex doesn't say its type: pass type, or set HEDERA_KEY_TYPE / HEDERA_MAINNET_KEY_TYPE (ed25519|ecdsa).
+ * Mainnet's HashPack account 0.0.10977610 is ED25519.
+ */
+export function parseKey(raw, type) {
+  const k = raw.trim().replace(/^0x/, '');
+  if (k.startsWith('30')) return PrivateKey.fromStringDer(k);
+  const t = (type || (NETWORK === 'mainnet' ? process.env.HEDERA_MAINNET_KEY_TYPE : process.env.HEDERA_KEY_TYPE) || 'ecdsa').toLowerCase();
+  return t === 'ed25519' ? PrivateKey.fromStringED25519(k) : PrivateKey.fromStringECDSA(k);
+}
+
+/** Check that a key really controls an account (compares with the mirror node's public key). */
+export async function verifyOperatorKey(accountId = OPERATOR_ID, key = OPERATOR_KEY) {
+  const pk = (typeof key === 'string' ? parseKey(key) : key).publicKey;
+  const a = await mirror(`/accounts/${accountId}?transactions=false`);
+  const want = String(a.key?.key || '').toLowerCase();
+  const have = [pk.toStringRaw(), pk.toStringDer()].map((x) => x.toLowerCase());
+  return { ok: have.some((h) => h.endsWith(want) || want.endsWith(h)), accountKeyType: a.key?._type };
 }
 
 /** Client for any account (defaults to the operator from ~/.qa-init/.env). */
