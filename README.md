@@ -13,25 +13,30 @@ Built for **ETHGlobal Agentic Markets (Dec 2026)**, targeting Hedera's **Most Pr
 - **The agent** replays every reported bug in its own browser on the normal URL. It pays from escrow only when it sees the bug itself; anything it cannot verify goes to the developer for review.
 - Every verdict, payout and agent fee is logged to the Hedera Consensus Service.
 
-## Repo layout (planned)
+## Repo layout
 
 | Path | What |
 | --- | --- |
-| `spikes/` | Phase 0 feasibility checks (throwaway) |
-| `contracts/` | Escrow contract (Solidity, Hardhat 3) |
-| `apps/agent/` | Agent worker: Playwright + LLM + Hedera |
-| `apps/web/` | Dashboard + API (Next.js) |
-| `apps/demo/` | Demo app with planted bugs |
-| `packages/tester-sdk/` | `/tester` route, recorder, bot checks |
-| `packages/types/` | Shared TypeScript types |
+| `contracts/` | CampaignEscrow (Solidity) + deploy / e2e scripts; deployed IDs in `contracts/deployments/` |
+| `apps/api/` | Hono API (campaigns, testers, sessions, reports, ledger, agent P&L) |
+| `apps/agent/` | Agent worker: Playwright replay + Claude (Sonnet plans, Haiku judges) + Hedera payouts |
+| `apps/web/` | Dashboard (Next.js), built by the teammate |
+| `packages/types/` | Shared API contract (TypeScript) |
+| `packages/hedera/`, `packages/db/` | Shared Hedera and Postgres helpers |
+| `examples/` | Demo apps with planted bugs (shop, Notely) |
+| `deploy/` | EC2 setup, systemd, Caddy |
+| `context/` | **Start here:** PRD snapshot, architecture, decisions, deployments, runbook |
+| `progress/` | Status, timeline, test results |
 
 ## Status
 
-- [ ] Phase 0 — feasibility checks (testnet)
-- [ ] Phase 1 — core on testnet
-- [ ] Phase 2 — harden + mainnet
-- [ ] Phase 3 — extensions (regression tests, ENS, re-verify)
-- [ ] Phase 4 — submission
+- [x] Phase 0: feasibility checks (testnet)
+- [x] Phase 1: core on testnet (11/11)
+- [ ] Phase 2: hardening done on testnet (16/16, verifier 33/33, failures 7/7); mainnet pending
+- [ ] Phase 3: extensions (x402 re-verify, GitHub issues, regression tests, ENS)
+- [ ] Phase 4: submission
+
+Live status: [`progress/STATUS.md`](progress/STATUS.md).
 
 ## Setup
 
