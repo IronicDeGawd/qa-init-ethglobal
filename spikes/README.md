@@ -21,7 +21,7 @@ Launch Chromium with `--no-proxy-server` on the buildbox.
 ## hedera/ — escrow, self-scheduled refund (HIP-1215), HCS (testnet)
 
 ```
-cd spikes/hedera && npm i && node run.mjs   # needs ~/.qa-init/.env
+cd spikes/hedera && npm i && node run.mjs   # needs .env at the repo root
 ```
 
 Result (Dec 5, testnet) — all passed:
@@ -40,7 +40,7 @@ cd spikes/llm && npm i && node verify.mjs "<bug report>"   # reuses replay/out/s
 ```
 
 Models: Sonnet (claude-sonnet-5-5) plans steps, Haiku (claude-haiku-5-5) judges. Hard $50 cap in `llm.mjs`
-(conservative prices, ledger in ~/.qa-init/llm-spend.json).
+(conservative prices, ledger in data/llm-spend.json).
 
 Result (Dec 5):
 - real report -> REPRODUCED (agent saw the error itself after coupon + 3 adds + checkout)

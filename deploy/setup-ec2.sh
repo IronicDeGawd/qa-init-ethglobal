@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time setup for the qa-init API + agent on a fresh Ubuntu 24.04 EC2 instance.
 # Usage (on the instance, from the repo root):  sudo DOMAIN=api.example.com bash deploy/setup-ec2.sh
-# Then put secrets in /home/ubuntu/.qa-init/.env (see .env.example) and: sudo systemctl start qa-api qa-agent
+# Then put secrets in .env at the repo root (see .env.example) and: sudo systemctl start qa-api qa-agent
 set -euo pipefail
 DOMAIN="${DOMAIN:?set DOMAIN to the API hostname (DNS A record -> this instance)}"
 APP_USER="${APP_USER:-ubuntu}"
@@ -44,5 +44,5 @@ $DOMAIN {
 EOF
 systemctl restart caddy
 
-mkdir -p "/home/$APP_USER/.qa-init" && chown "$APP_USER" "/home/$APP_USER/.qa-init" && chmod 700 "/home/$APP_USER/.qa-init"
-echo "Done. Next: write /home/$APP_USER/.qa-init/.env, then: sudo systemctl start qa-api qa-agent && curl https://$DOMAIN/health"
+mkdir -p "$REPO_DIR/data" && chown "$APP_USER" "$REPO_DIR/data" && chmod 700 "$REPO_DIR/data"
+echo "Done. Next: write $REPO_DIR/.env (chmod 600), then: sudo systemctl start qa-api qa-agent && curl https://$DOMAIN/health"

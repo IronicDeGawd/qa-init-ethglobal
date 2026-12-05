@@ -1,11 +1,10 @@
 // Tiny Postgres helper shared by the API and the agent.
-import os from 'node:os';
-import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import dotenv from 'dotenv';
 import pg from 'pg';
 
-dotenv.config({ path: path.join(os.homedir(), '.qa-init', '.env'), quiet: true });
+dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
 
 export const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL || 'postgres://qa:qa@127.0.0.1:5432/qa_init',

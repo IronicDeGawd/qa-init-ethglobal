@@ -9,7 +9,7 @@ import {
   NETWORK, HASHSCAN, OPERATOR_ID, makeClient, verifyOperatorKey, compile, deploy, createTopic, ContractFunctionParameters, Hbar,
 } from '@qa-init/hedera';
 
-// Refuse to spend anything if the key in ~/.qa-init/.env doesn't control the operator account.
+// Refuse to spend anything if the key in .env doesn't control the operator account.
 const keyCheck = await verifyOperatorKey();
 if (!keyCheck.ok) throw new Error(`operator key does not match ${OPERATOR_ID} (account key type ${keyCheck.accountKeyType}); for a raw ED25519 key set ${NETWORK === 'mainnet' ? 'HEDERA_MAINNET_KEY_TYPE' : 'HEDERA_KEY_TYPE'}=ed25519`);
 const client = makeClient();

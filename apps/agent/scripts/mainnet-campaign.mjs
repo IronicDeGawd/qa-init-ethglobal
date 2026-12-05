@@ -1,11 +1,10 @@
 // First real campaign on MAINNET (Phase 2 exit check). Spends real HBAR/USDC from the agent's operator account:
 // demo developer funds a small campaign, demo tester bonds and reports one real bug + one fake report on the demo shop,
 // the mainnet agent verifies, pays / slashes, and logs verdicts to HCS.
-// Demo account keys are saved to ~/.qa-init/mainnet-demo-accounts.json (0600) so their funds can be swept back later.
+// Demo account keys are saved to data/mainnet-demo-accounts.json (0600, gitignored) so their funds can be swept back later.
 // Usage: E2E_ALLOW_MAINNET=1 HEDERA_NETWORK=mainnet node scripts/mainnet-campaign.mjs   (mainnet API + agent must be running)
 import { readFile, writeFile } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { AccountCreateTransaction, PrivateKey, TransferTransaction, AccountId, TokenId } from '@qa-init/hedera';
 import { NETWORK, OPERATOR_ID, HASHSCAN, makeClient, exec, approveToken, tokenBalance, mirror, sleep, ContractFunctionParameters, Hbar } from '@qa-init/hedera';
@@ -21,7 +20,7 @@ const payouts = { session: 0, bug: { low: 0.5, medium: 1, high: 1.5 } };
 const rrwebSrc = await readFile(new URL('../node_modules/rrweb/dist/rrweb.umd.cjs', import.meta.url), 'utf8');
 const operator = makeClient();
 const token = TokenId.fromString(dep.usdcTokenId);
-const keysFile = path.join(os.homedir(), '.qa-init', 'mainnet-demo-accounts.json');
+const keysFile = fileURLToPath(new URL('../../../data/mainnet-demo-accounts.json', import.meta.url));
 const checks = []; const record = { startedAt: new Date().toISOString(), txs: {} };
 const check = (name, ok, detail) => { checks.push(ok); console.log(`${ok ? '✔' : '✘'} ${name}`, detail ?? ''); };
 async function api(method, p, body, token) {
@@ -114,6 +113,6 @@ for (const r of [real, fake]) {
 const pnl = await api('GET', '/api/agent/pnl');
 record.pnl = pnl; record.finishedAt = new Date().toISOString();
 console.log(`agent P&L: revenue $${pnl.revenueUsd}, costs $${pnl.costsUsd}, profit $${pnl.profitUsd}`);
-await writeFile(path.join(os.homedir(), '.qa-init', `mainnet-campaign-${Date.now()}.json`), JSON.stringify(record, null, 2));
+await writeFile(new URL(`../../../data/mainnet-campaign-${Date.now()}.json`, import.meta.url), JSON.stringify(record, null, 2));
 console.log(`${checks.filter(Boolean).length}/${checks.length} checks passed`);
 process.exit(checks.every(Boolean) ? 0 : 1);

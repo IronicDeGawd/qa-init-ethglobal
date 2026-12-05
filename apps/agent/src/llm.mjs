@@ -1,11 +1,10 @@
 // Budgeted Claude client: Sonnet + Haiku only, hard USD cap across all runs.
 import Anthropic from '@anthropic-ai/sdk';
 import dotenv from 'dotenv';
-import os from 'node:os';
-import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { readFile, writeFile } from 'node:fs/promises';
 
-dotenv.config({ path: path.join(os.homedir(), '.qa-init', '.env'), quiet: true });
+dotenv.config({ path: fileURLToPath(new URL('../../../.env', import.meta.url)), quiet: true });
 
 const MODELS = { fast: process.env.LLM_MODEL_FAST || 'claude-haiku-5-5', strong: process.env.LLM_MODEL_STRONG || 'claude-sonnet-5-5' };
 const BUDGET = Number(process.env.LLM_BUDGET_USD || 50);
@@ -15,7 +14,7 @@ const PRICE = {
   [MODELS.fast]: { in: Number(process.env.PRICE_FAST_IN || 2), out: Number(process.env.PRICE_FAST_OUT || 10) },
   [MODELS.strong]: { in: Number(process.env.PRICE_STRONG_IN || 6), out: Number(process.env.PRICE_STRONG_OUT || 30) },
 };
-const LEDGER = path.join(os.homedir(), '.qa-init', 'llm-spend.json');
+const LEDGER = fileURLToPath(new URL('../../../data/llm-spend.json', import.meta.url));
 const client = new Anthropic({ apiKey: process.env.CLAUDE_ANTHROPIC_KEY });
 
 async function spent() {
