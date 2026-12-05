@@ -17,25 +17,34 @@ Machine-readable source: `contracts/deployments/<network>.json` (the agent and A
 
 Deployed 2026-12-05 12:57 IST. Phase 0 spike (separate, obsolete): escrow `0.0.11741289`, topic `0.0.11741304`.
 
-## Mainnet (accounts ready, contract not deployed yet)
+## Mainnet (LIVE since Sat 2026-12-05 17:58 IST)
 
-| What | ID | Notes |
+| What | ID | Link |
 | --- | --- | --- |
-| Agent operator (will be escrow `agent`) | `0.0.10978013` | ECDSA key generated on the buildbox, only in `~/.qa-init/.env`; created 17:34 IST by sending to its public key |
-| Agent EVM address | `0x806c6dbf3aef0b0a8459472ebb82180d71e8c1ee` | |
-| Fee treasury | `0.0.10977610` | Irony's HashPack account (ED25519); holds native USDC |
-| USDC | `0.0.456858` | Circle native (not the bridged `USDC[hts]` 0.0.1055459) |
+| CampaignEscrow | `0.0.10978020` (`0x…a782e4`) | https://hashscan.io/mainnet/contract/0.0.10978020 |
+| USDC (Circle native) | `0.0.456858` | https://hashscan.io/mainnet/token/0.0.456858 |
+| Fee treasury (Irony's HashPack, ED25519) | `0.0.10977610` | https://hashscan.io/mainnet/account/0.0.10977610 |
+| Verdicts topic | `0.0.10978021` | https://hashscan.io/mainnet/topic/0.0.10978021 |
+| Ledger topic | `0.0.10978022` | https://hashscan.io/mainnet/topic/0.0.10978022 |
+| Agent profile topic (HCS-14) | `0.0.10978023` | https://hashscan.io/mainnet/topic/0.0.10978023 |
+| Agent operator (= escrow `agent`) | `0.0.10978013` (`0x806c6dbf…c1ee`, ECDSA, key only on the buildbox) | https://hashscan.io/mainnet/account/0.0.10978013 |
+| Agent UAID | `uaid:aid:9734LqDiLk9Bhjmg…cZ;uid=verifier;registry=qa-init;nativeId=hedera:mainnet:0.0.10978013` | |
 
-Waiting on: ~58 HBAR + 5 USDC sent to `0.0.10978013`.
+Contract checks after deploy: token associated (rc 22), `agent` = operator, `treasury` = 0.0.10977610, 10 HBAR float for scheduled refunds.
+Deploy cost ≈ 49 HBAR (~$2.2): bytecode upload ~22 HBAR + create 26 HBAR (4M gas limit, 1.8M used; a tighter limit would save ~10 HBAR next time).
 
-Steps when ready (see runbook): `HEDERA_NETWORK=mainnet node contracts/scripts/deploy.mjs` →
-`HEDERA_NETWORK=mainnet node apps/agent/scripts/register-identity.mjs` → small real campaign → fill this table.
+**First real campaign (chain #1, 17:59–18:08 IST), 9/9:** demo developer `0.0.10978024` funded 3 USDC
+([tx](https://hashscan.io/mainnet/transaction/0.0.10978024@1796473912.792179255)); demo tester `0.0.10978025` bonded 0.50
+([tx](https://hashscan.io/mainnet/transaction/0.0.10978025@1796473935.121537468)); real bug REPRODUCED (high) → paid 1.5 USDC
+([tx](https://hashscan.io/mainnet/transaction/0.0.10978013@1796473966.901537387)); fake report NOT_REPRODUCED → bond slashed 0.10;
+verdicts on HCS `0.0.10978021` #1, #2. Treasury received $0.35. Agent costs $0.050 (Claude $0.032, gas + HCS $0.019) → profit **$0.30**.
+Demo account keys: `~/.qa-init/mainnet-demo-accounts.json` (0600) for sweeping funds back. Auto-refund of the unspent 1.20 USDC due ~18:31 IST.
 
 ## Measured costs (testnet, same fee schedule as mainnet)
 
 | Action | Cost |
 | --- | --- |
 | Developer funds a campaign (approve + createCampaign incl. scheduling the refund, 1.53M gas) | ~4 HBAR (~$0.18) |
-| Agent payout (82k gas) / report fee (57k) / slash (50k) | ~$0.004–0.006 each |
+| Agent payout (82k gas) / report fee (57k) / slash (50k) | ~$0.004–0.006 each (confirmed on mainnet) |
 | HCS message | ~$0.0008 |
 | Claude per verified report (Sonnet plan + Haiku judge with screenshot) | ~$0.02 |
