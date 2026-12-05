@@ -9,17 +9,17 @@ export function LandingNav() {
       <Link href="/" className="text-[15px] font-semibold text-text">
         qa-init
       </Link>
-      <a href="#how" className="hover:text-text">
+      <a href="#how" className="hidden hover:text-text md:inline">
         How it works
       </a>
-      <a href="#pricing" className="hover:text-text">
+      <a href="#pricing" className="hidden hover:text-text md:inline">
         Pricing
       </a>
-      <Link href="/books" className="hover:text-text">
+      <Link href="/books" className="hidden hover:text-text sm:inline">
         Agent books
       </Link>
-      <span className="hidden flex-1 sm:block" />
-      <Link href="/test" className="hover:text-text">
+      <span className="flex-1" />
+      <Link href="/test" className="hidden hover:text-text sm:inline">
         Test and earn
       </Link>
       <ButtonLink href="/campaigns/new">Start a campaign</ButtonLink>
@@ -42,7 +42,7 @@ function EntryCard({ who, title, body, href, cta, look }: { who: string; title: 
 
 export function Hero() {
   return (
-    <header className="grid gap-10 pt-12 pb-10 lg:grid-cols-[7fr_5fr] lg:items-end lg:pt-20">
+    <header className="grid gap-10 pt-12 pb-10 lg:grid-cols-[7fr_5fr] lg:items-center lg:pt-16">
       <div className="flex flex-col gap-5">
         <h1 className="text-[40px] leading-[1.04] font-medium tracking-[-0.035em] sm:text-[56px]">Bug reports that have already been checked.</h1>
         <p className="max-w-xl text-[17px] text-mute">

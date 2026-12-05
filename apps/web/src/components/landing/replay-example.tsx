@@ -76,7 +76,7 @@ export function ReplayExample() {
   return (
     <figure className="flex flex-col gap-3">
       <div className="grid overflow-hidden rounded-xl border border-line bg-panel lg:grid-cols-[300px_1fr]">
-        <div className="border-b border-line lg:border-r lg:border-b-0">
+        <div className="flex flex-col border-b border-line lg:border-r lg:border-b-0">
           <p className="border-b border-line px-4 py-3 text-[13px] font-medium text-mute">Demo shop, 2 reports</p>
           <div role="group" aria-label="Example reports">
             {EXAMPLES.map((e, i) => (
@@ -98,9 +98,14 @@ export function ReplayExample() {
               </button>
             ))}
           </div>
+          <div className="mt-auto hidden flex-col gap-2 border-t border-line px-4 py-4 text-[13px] text-mute lg:flex">
+            <b className="font-medium text-text">How to read this</b>
+            <p>On the left of the report, what the tester did. On the right, what the agent saw when it did the same thing.</p>
+            <p>Money moves only after the verdict: to the tester if the paths match, from their bond if they do not.</p>
+          </div>
         </div>
         <div className="flex min-w-0 flex-col">
-          <p className="border-b border-line px-5 py-3 text-[13px] font-medium text-mute">{ex.title}</p>
+          <p className="hidden border-b border-line px-5 py-3 text-[13px] font-medium text-mute lg:block">{ex.title}</p>
           <div className="grid flex-1 md:grid-cols-2 md:divide-x md:divide-line">
             <Trace heading="What the tester did" steps={ex.tester} failed />
             <div className="border-t border-line md:border-t-0">

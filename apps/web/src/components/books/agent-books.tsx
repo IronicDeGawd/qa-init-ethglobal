@@ -55,7 +55,7 @@ export function AgentBooks() {
             What the verifying agent has earned and spent, read live from its ledger on Hedera {network} ({networkNote(network)}).
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
           {agentAccount ? (
             <span className="text-sm text-mute">
               Agent account <HashScanLink network={network} kind="account" id={agentAccount} />
@@ -88,7 +88,7 @@ function BooksBody({ network, books }: { network: Network; books: Books }) {
 
   return (
     <>
-      <p className="max-w-3xl text-xl leading-snug tracking-tight sm:text-[22px]">{booksSentence(pnl, network)}</p>
+      <p className="max-w-4xl text-xl leading-snug tracking-tight text-balance sm:text-[22px]">{booksSentence(pnl, network)}</p>
 
       {demoOnly ? (
         <Explain title="Where this revenue came from.">
@@ -118,7 +118,7 @@ function BooksBody({ network, books }: { network: Network; books: Books }) {
         network fees. Money paid to testers comes from the developer&apos;s budget and only passes through.
       </Explain>
 
-      <Card title="Where the money came from and went" aside="grouped by kind">
+      <Card title="Where the money came from and went">
         {rows.length === 0 ? (
           <p className="px-4 py-5 text-sm text-mute">Nothing yet. Rows appear here once the agent checks its first report.</p>
         ) : (
@@ -151,18 +151,7 @@ function BooksBody({ network, books }: { network: Network; books: Books }) {
         )}
       </Card>
 
-      <Card
-        title="Every entry"
-        aside={
-          agent ? (
-            <>
-              newest first, also on the public ledger topic <HashScanLink network={network} kind="topic" id={agent.ledgerTopicId} />
-            </>
-          ) : (
-            "newest first"
-          )
-        }
-      >
+      <Card title="Every entry" aside="newest first">
         {ledger.length === 0 ? (
           <p className="px-4 py-5 text-sm text-mute">
             No entries yet. The first one appears when the agent checks a report: a fee, its model cost and its network fees.
@@ -170,6 +159,12 @@ function BooksBody({ network, books }: { network: Network; books: Books }) {
         ) : (
           <EntryTable network={network} ledger={ledger} />
         )}
+        {agent ? (
+          <p className="border-t border-line px-4 py-3 text-[13px] text-dim">
+            The agent also posts each entry to its public ledger topic <HashScanLink network={network} kind="topic" id={agent.ledgerTopicId} />.
+            Entries with a HashScan link moved money on-chain; model costs are paid off-chain and network fees are summed per report.
+          </p>
+        ) : null}
       </Card>
 
       {agent ? <ProofLinks network={network} agent={agent} /> : null}
