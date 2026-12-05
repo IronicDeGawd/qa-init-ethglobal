@@ -11,7 +11,8 @@ import { dep, campaignCount, bondOf } from '../src/chain.mjs';
 
 if (NETWORK === 'mainnet' && process.env.E2E_ALLOW_MAINNET !== '1') throw new Error('set E2E_ALLOW_MAINNET=1 to spend real USDC');
 const API = process.env.API_URL || 'http://127.0.0.1:18790';
-const APP = 'http://127.0.0.1:4173';
+// APP_URL: a publicly hosted copy of the demo shop, for runs against a deployed agent (which refuses 127.0.0.1).
+const APP = (process.env.APP_URL || 'http://127.0.0.1:4173').replace(/\/$/, '');
 const BUDGET = Number(process.env.E2E_BUDGET_MICRO || 10_000_000);
 const rrwebSrc = await readFile(new URL('../node_modules/rrweb/dist/rrweb.umd.cjs', import.meta.url), 'utf8');
 const operator = makeClient();
@@ -88,7 +89,7 @@ check('tester stakes 0.50 bond', bonded.status === 'SUCCESS', bonded.txId);
 await sleep(4000);
 
 // ---------------------------------------------------------------- sessions
-const server = await serve(4173);
+const server = process.env.APP_URL ? null : await serve(4173);
 const browser = await chromium.launch({ args: ['--no-proxy-server'] });
 const w = (p, ms = 250) => p.waitForTimeout(ms);
 const bugSteps = async (p) => {
@@ -114,7 +115,7 @@ const explore = await session(browser, campaign.id, testerId, async (p) => {
   ];
   for (const a of acts) { await a(); await w(p, 4500); }
 });
-await browser.close(); server.close();
+await browser.close(); server?.close();
 
 const rFake = await settle(async () => { const r = await reportById(campaign.id, fake.reportId); return r?.verdict !== 'PENDING' && r; }, 'fake verdict');
 check('fake report NOT_REPRODUCED', rFake.verdict === 'NOT_REPRODUCED', rFake.reason);

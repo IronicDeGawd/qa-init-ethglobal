@@ -2,6 +2,18 @@
 
 Machine-readable source: `contracts/deployments/<network>.json` (the agent and API read it). This file is for people.
 
+## Hosted services (EC2, ap-south-1, since 2026-12-05)
+
+| What | URL |
+| --- | --- |
+| Mainnet API | https://api.35-154-253-246.sslip.io |
+| Testnet API | https://testnet.35-154-253-246.sslip.io |
+| Demo shop (planted checkout bug) | https://shop.35-154-253-246.sslip.io |
+| Demo notes app "Notely" | https://notes.35-154-253-246.sslip.io |
+
+One box runs Postgres, both API + agent pairs (systemd) and Caddy for HTTPS; set up by `deploy/setup-ec2.sh`.
+The hostnames are sslip.io names for the box's fixed IP. Frontends are deployed separately and only need the API URL.
+
 ## Testnet (live, used by all tests)
 
 | What | ID | Link |
