@@ -1,0 +1,7 @@
+{
+  "name": "tester-agent",
+  "private": true,
+  "version": "0.0.0",
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {}
+}
