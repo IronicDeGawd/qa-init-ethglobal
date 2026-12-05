@@ -19,7 +19,7 @@ _Updated: Sat 2026-12-05 18:10 IST. Submission: Sun 2026-12-06, target 20:00 IST
 - [ ] Register npm name `qa-init`; set $50 spend limit in the Anthropic Console.
 
 ## Next (Claude)
-1. ✅ Auto-refund verified on mainnet (1.25 USDC back). Sweep demo-account funds back to Irony once he agrees.
+1. ✅ Auto-refund verified on mainnet (1.25 USDC back). Demo-account funds stay where they are for more tests and the demo video (Irony, 18:38).
 2. Deploy API + agent (EC2 or buildbox), public HTTPS URL for the teammate's dashboard and the package.
 3. Phase 3: x402 second-opinion purchase (prize rule: agent pays for an input on Hedera), GitHub issue per verified bug, regression test per bug, ENS (Sepolia).
 4. Phase 4: README, Hedera submission validator, demo video script.
