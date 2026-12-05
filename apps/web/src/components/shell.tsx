@@ -33,9 +33,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="group/shell grid min-h-screen md:grid-cols-[232px_minmax(0,1fr)] has-[[data-full-width]]:block">
       <aside
         className={cx(
-          "border-line md:sticky md:top-0 md:flex md:h-screen md:flex-col md:border-r",
+          // Below md the menu opens as a panel under the top bar; from md up it is the sticky sidebar.
+          "fixed inset-x-0 top-14 bottom-0 z-30 flex-col overflow-y-auto border-line bg-bg",
+          "md:sticky md:top-0 md:bottom-auto md:z-auto md:flex md:h-screen md:border-r md:bg-transparent",
           "group-has-[[data-full-width]]/shell:hidden",
-          open ? "flex flex-col border-b" : "hidden",
+          open ? "flex" : "hidden",
         )}
       >
         <Link href="/" className="hidden px-5 pt-5 pb-4 font-semibold md:block">
