@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 # One-time setup for the qa-init API + agent on a fresh Ubuntu 24.04 EC2 instance.
-# Usage (on the instance, from the repo root):  sudo DOMAIN=api.example.com bash deploy/setup-ec2.sh
-# Then put secrets in .env at the repo root (see .env.example) and: sudo systemctl start qa-api qa-agent
+# Usage (on the instance, from the repo root):  sudo DOMAIN=testnet-api.example.com bash deploy/setup-ec2.sh
+#   DOMAIN          testnet API (qa-api + qa-agent, port 18790, database qa_init)
+#   MAINNET_DOMAIN  optional: mainnet API (qa-api-mainnet + qa-agent-mainnet, port 18791, database qa_init_mainnet)
+#   SHOP_DOMAIN, NOTES_DOMAIN  optional: the two demo apps from examples/, served as static files
+# Safe to run again after a code update. Then put secrets in .env at the repo root (see .env.example) and:
+#   sudo systemctl start qa-api qa-agent [qa-api-mainnet qa-agent-mainnet]
 set -euo pipefail
-DOMAIN="${DOMAIN:?set DOMAIN to the API hostname (DNS A record -> this instance)}"
+DOMAIN="${DOMAIN:?set DOMAIN to the testnet API hostname (DNS A record -> this instance)}"
+MAINNET_DOMAIN="${MAINNET_DOMAIN:-}"
+SHOP_DOMAIN="${SHOP_DOMAIN:-}"
+NOTES_DOMAIN="${NOTES_DOMAIN:-}"
 APP_USER="${APP_USER:-ubuntu}"
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -23,26 +30,38 @@ corepack enable
 
 # Postgres: local only
 sudo -u postgres psql -tc "SELECT 1 FROM pg_roles WHERE rolname='qa'" | grep -q 1 || sudo -u postgres psql -c "CREATE ROLE qa LOGIN PASSWORD 'qa'"
-sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname='qa_init'" | grep -q 1 || sudo -u postgres createdb -O qa qa_init
+for db in qa_init qa_init_mainnet; do
+  sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname='$db'" | grep -q 1 || sudo -u postgres createdb -O qa "$db"
+done
 
 # Dependencies + headless Chromium for the agent
 sudo -u "$APP_USER" bash -lc "cd '$REPO_DIR' && corepack pnpm install --frozen-lockfile"
 cd "$REPO_DIR/apps/agent" && npx --yes playwright@1.65.2 install-deps chromium && sudo -u "$APP_USER" npx --yes playwright@1.65.2 install chromium
 
 # Services
-for svc in qa-api qa-agent; do
+SERVICES="qa-api qa-agent"
+[ -n "$MAINNET_DOMAIN" ] && SERVICES="$SERVICES qa-api-mainnet qa-agent-mainnet"
+for svc in $SERVICES; do
   sed "s#__REPO__#$REPO_DIR#g; s#__USER__#$APP_USER#g" "$REPO_DIR/deploy/$svc.service" > "/etc/systemd/system/$svc.service"
 done
 systemctl daemon-reload
-systemctl enable qa-api qa-agent
+systemctl enable $SERVICES
 
-# HTTPS reverse proxy (Caddy gets the certificate automatically)
-cat > /etc/caddy/Caddyfile <<EOF
-$DOMAIN {
-  reverse_proxy 127.0.0.1:18790
-}
-EOF
-systemctl restart caddy
+# HTTPS reverse proxy (Caddy gets the certificates automatically). The APIs listen on loopback only.
+{
+  printf '%s {\n  reverse_proxy 127.0.0.1:18790\n}\n' "$DOMAIN"
+  [ -n "$MAINNET_DOMAIN" ] && printf '%s {\n  reverse_proxy 127.0.0.1:18791\n}\n' "$MAINNET_DOMAIN"
+  # Demo apps: static copies outside the home folder, which the caddy user cannot read.
+  if [ -n "$SHOP_DOMAIN" ]; then
+    mkdir -p /var/www/qa-init/demo-shop && cp "$REPO_DIR"/examples/demo-shop/*.html /var/www/qa-init/demo-shop/
+    printf '%s {\n  root * /var/www/qa-init/demo-shop\n  file_server\n}\n' "$SHOP_DOMAIN"
+  fi
+  if [ -n "$NOTES_DOMAIN" ]; then
+    mkdir -p /var/www/qa-init/demo-notes && cp "$REPO_DIR"/examples/demo-notes/*.html "$REPO_DIR"/examples/demo-notes/*.css /var/www/qa-init/demo-notes/
+    printf '%s {\n  root * /var/www/qa-init/demo-notes\n  redir / /login.html\n  file_server\n}\n' "$NOTES_DOMAIN"
+  fi
+} > /etc/caddy/Caddyfile
+systemctl reload caddy || systemctl restart caddy
 
 mkdir -p "$REPO_DIR/data" && chown "$APP_USER" "$REPO_DIR/data" && chmod 700 "$REPO_DIR/data"
-echo "Done. Next: write $REPO_DIR/.env (chmod 600), then: sudo systemctl start qa-api qa-agent && curl https://$DOMAIN/health"
+echo "Done. Next: write $REPO_DIR/.env (chmod 600), then: sudo systemctl start $SERVICES && curl https://$DOMAIN/health"
