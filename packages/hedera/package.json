@@ -1,0 +1,12 @@
+{
+  "name": "@qa-init/hedera",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "main": "index.mjs",
+  "dependencies": {
+    "@hashgraph/sdk": "^2.81.0",
+    "dotenv": "^18.0.10",
+    "solc": "0.8.39"
+  }
+}

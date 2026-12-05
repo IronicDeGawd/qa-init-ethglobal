@@ -1,0 +1,13 @@
+{
+  "name": "@qa-init/contracts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "node scripts/deploy.mjs",
+    "test:e2e": "node scripts/test-e2e.mjs"
+  },
+  "dependencies": {
+    "@qa-init/hedera": "workspace:*",
+    "@hashgraph/sdk": "^2.81.0"
+  }
+}

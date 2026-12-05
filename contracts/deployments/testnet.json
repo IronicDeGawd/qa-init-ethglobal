@@ -1,0 +1,19 @@
+{
+  "network": "testnet",
+  "deployedAt": "2026-12-05T07:27:12.819Z",
+  "testToken": true,
+  "usdcTokenId": "0.0.11741683",
+  "usdcEvm": "0x0000000000000000000000000000000000b329f3",
+  "treasuryKeyNote": "testnet treasury key not stored; fees are only received here",
+  "treasuryEvm": "0xbb810a8f7469f00161042208d8ee2ee8f52a3def",
+  "treasuryAccountId": "0.0.11741684",
+  "escrowContractId": "0.0.11741687",
+  "escrowEvm": "0x0000000000000000000000000000000000b329f7",
+  "verdictsTopicId": "0.0.11741688",
+  "ledgerTopicId": "0.0.11741689",
+  "links": {
+    "escrow": "https://hashscan.io/testnet/contract/0.0.11741687",
+    "verdicts": "https://hashscan.io/testnet/topic/0.0.11741688",
+    "ledger": "https://hashscan.io/testnet/topic/0.0.11741689"
+  }
+}
