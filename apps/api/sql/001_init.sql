@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS reports (
 CREATE TABLE IF NOT EXISTS ledger (
   id BIGSERIAL PRIMARY KEY,
   at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  kind TEXT NOT NULL,                -- FEE | PAYOUT | SLASH | REFUND | LLM_COST | COMPUTE_COST
+  kind TEXT NOT NULL,                -- FEE | PAYOUT | SLASH | REFUND | LLM_COST | GAS_COST | COMPUTE_COST | INPUT_COST (bought over x402)
   amount_usd NUMERIC NOT NULL,
   campaign_id TEXT,
   report_id TEXT,

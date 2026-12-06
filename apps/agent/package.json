@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/worker.mjs",
+    "test": "node --test \"src/*.test.mjs\"",
     "test:e2e": "node scripts/phase1-e2e.mjs"
   },
   "dependencies": {
@@ -13,6 +14,7 @@
     "@qa-init/db": "workspace:*",
     "@qa-init/hedera": "workspace:*",
     "@qa-init/netguard": "workspace:*",
+    "@qa-init/x402": "workspace:*",
     "dotenv": "^18.0.10",
     "ethers": "^6.13.0",
     "playwright": "^1.65.2",

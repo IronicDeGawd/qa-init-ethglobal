@@ -49,6 +49,8 @@ export type BugReport = {
     steps: { action: string; selector?: string; url?: string; value?: string }[]; // what the agent replayed
     runLog: string[]; errors: string[]; testerErrors: string[]; failedRequests: string[];
     visible: string; finalUrl: string; expect: string;
+    // Advice the agent bought from another model over x402 when it could not decide. Never changes the verdict.
+    secondOpinion?: { text: string | null; model: string; seller: string; payTo: string; txId: string | null; costUsd: number };
   };
   screenshotUrl?: string; // relative to the API: the agent's final screen
   duplicateOf?: string; // report id already paid for the same bug
@@ -59,7 +61,7 @@ export type BugReport = {
 
 export type LedgerEntry = {
   at: string;
-  kind: 'FEE' | 'PAYOUT' | 'SLASH' | 'REFUND' | 'LLM_COST' | 'GAS_COST' | 'COMPUTE_COST';
+  kind: 'FEE' | 'PAYOUT' | 'SLASH' | 'REFUND' | 'LLM_COST' | 'GAS_COST' | 'COMPUTE_COST' | 'INPUT_COST';
   amountUsd: number;
   txId?: string;
   hcsSeq?: number;

@@ -234,12 +234,12 @@ app.get('/api/ledger', async (c) => c.json((await q('SELECT * FROM ledger ORDER 
   at: l.at, kind: l.kind, amountUsd: Number(l.amount_usd), txId: l.tx_id ?? undefined, hcsSeq: l.hcs_seq ?? undefined, note: l.note ?? undefined,
 }))));
 
-// The agent's profit and loss: revenue (fees + slashes) minus what it spends (LLM, gas, compute).
+// The agent's profit and loss: revenue (fees + slashes) minus what it spends (LLM, gas, compute, inputs bought over x402).
 app.get('/api/agent/pnl', async (c) => {
   const rows = (await q('SELECT kind, sum(amount_usd)::float AS usd, count(*)::int AS n FROM ledger GROUP BY kind')).rows;
   const by = Object.fromEntries(rows.map((r) => [r.kind, r]));
   const revenue = (by.FEE?.usd ?? 0) + (by.SLASH?.usd ?? 0);
-  const costs = -((by.LLM_COST?.usd ?? 0) + (by.GAS_COST?.usd ?? 0) + (by.COMPUTE_COST?.usd ?? 0));
+  const costs = -((by.LLM_COST?.usd ?? 0) + (by.GAS_COST?.usd ?? 0) + (by.COMPUTE_COST?.usd ?? 0) + (by.INPUT_COST?.usd ?? 0));
   const reports = (await one("SELECT count(*)::int AS n FROM reports WHERE verdict <> 'PENDING'")).n;
   return c.json({ revenueUsd: +revenue.toFixed(6), costsUsd: +costs.toFixed(6), profitUsd: +(revenue - costs).toFixed(6),
     paidToTestersUsd: +(by.PAYOUT?.usd ?? 0).toFixed(6), reportsVerified: reports, byKind: by });

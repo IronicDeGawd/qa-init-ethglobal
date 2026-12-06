@@ -28,6 +28,9 @@ importers:
       '@qa-init/netguard':
         specifier: workspace:*
         version: link:../../packages/netguard
+      '@qa-init/x402':
+        specifier: workspace:*
+        version: link:../../packages/x402
       dotenv:
         specifier: ^18.0.10
         version: 18.0.10

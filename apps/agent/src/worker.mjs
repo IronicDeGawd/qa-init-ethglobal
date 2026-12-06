@@ -7,6 +7,7 @@ import { q, one, sha256, claimJob, finishJob } from '@qa-init/db';
 import { mirror, sleep } from '@qa-init/hedera';
 import { verifyReport, findDuplicate, reviewSession } from './verify.mjs';
 import * as chain from './chain.mjs';
+import * as secondOpinion from './second-opinion.mjs';
 
 const POLL_MS = 2000;
 const HCS_MSG_USD = 0.0008; // fixed HCS submit fee (USD-pegged), two messages per job
@@ -127,6 +128,19 @@ export async function handleVerifyReport(browser, { reportId }) {
     if (d.duplicateOf) { verdict = 'DUPLICATE'; duplicateOf = d.duplicateOf; reason = `Real, but already paid as ${d.duplicateOf}: ${d.reason}`; }
   }
   entries.push(await ledger('LLM_COST', -llm, { ...ctx, note: 'Sonnet plan + Haiku judge' }));
+
+  // 1b. Undecided: the agent buys a second opinion for the developer, paid from its own account over x402.
+  // Advice only. It never changes the verdict, and a failed purchase never blocks it.
+  if (verdict === 'INCONCLUSIVE' && v.evidence?.runLog?.length && secondOpinion.enabled()) {
+    try {
+      const spent = -Number((await one("SELECT coalesce(sum(amount_usd),0) AS usd FROM ledger WHERE kind='INPUT_COST'")).usd);
+      if (spent >= secondOpinion.BUDGET_USD) throw new Error(`x402 budget of $${secondOpinion.BUDGET_USD} is used up`);
+      const o = await secondOpinion.buySecondOpinion({ report, reason, steps: v.evidence?.runLog ?? [], errors: v.evidence?.errors ?? [] });
+      entries.push(await ledger('INPUT_COST', -o.costUsd, { ...ctx, txId: o.txId, note: `second opinion from ${o.sellerHost} over x402 (${o.amount} of ${o.asset})` }));
+      v.evidence.secondOpinion = { text: o.text, model: o.model, seller: o.sellerHost, payTo: o.seller, txId: o.txId, costUsd: o.costUsd };
+      console.log(`[${reportId}] bought a second opinion from ${o.sellerHost} for $${o.costUsd.toFixed(4)} (${o.txId})`);
+    } catch (e) { console.error(`[${reportId}] no second opinion: ${e.message}`); }
+  }
 
   // 2. The verification happened: charge the flat report fee.
   const reportHash = sha256(`${report.id}|${report.title}|${report.actual}`);
