@@ -9,7 +9,7 @@ import { serve } from '@hono/node-server';
 import { q, one, newId, sha256, enqueue, migrate } from '@qa-init/db';
 import { deployment, onchainCampaign, hasBond, evmOf, NETWORK, HASHSCAN } from '@qa-init/hedera';
 import { assertPublicUrl } from '@qa-init/netguard';
-import { reviewRefusal, chainRefusal, REVIEW_ERRORS } from './rules.mjs';
+import { reviewRefusal, chainRefusal, REVIEW_ERRORS, reportInputError, eventBatchError, capList, isJsonObject } from './rules.mjs';
 
 const app = new Hono();
 app.use('*', cors({ origin: (o) => o || '*', allowHeaders: ['content-type', 'authorization', 'x-dev-token'], credentials: false }));
@@ -20,6 +20,11 @@ const MAX_REPORTS_PER_SESSION = 5;
 const MIN_EVENTS_FOR_SESSION_REVIEW = 20;
 const SKIP_CHAIN_CHECKS = process.env.SKIP_CHAIN_CHECKS === '1'; // local UI dev only
 const err = (c, status, message) => c.json({ error: message }, status);
+const BAD_JSON = 'request body must be a JSON object';
+/** The request's JSON object, or null when the body is missing, not JSON, or not an object (the route answers 400). */
+async function jsonBody(c) {
+  try { const b = await c.req.json(); return isJsonObject(b) ? b : null; } catch { return null; }
+}
 
 // Size and rate limits for everything that writes. rrweb batches with a full page snapshot can be large, hence 5 MB.
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
@@ -90,8 +95,13 @@ app.get('/api/campaigns/:id', async (c) => {
   return r ? c.json(campaignOut(r)) : err(c, 404, 'not found');
 });
 app.post('/api/campaigns', async (c) => {
-  const b = await c.req.json();
+  const b = await jsonBody(c);
+  if (!b) return err(c, 400, BAD_JSON);
   if (!b.appUrl || !b.payouts || !b.developerAccountId || !b.chainCampaignId) return err(c, 400, 'appUrl, payouts, developerAccountId, chainCampaignId required');
+  if (typeof b.appUrl !== 'string' || typeof b.developerAccountId !== 'string' || typeof b.payouts !== 'object'
+    || !(Number.isInteger(Number(b.chainCampaignId)) && Number(b.chainCampaignId) > 0)) {
+    return err(c, 400, 'appUrl and developerAccountId must be text, payouts an object, chainCampaignId a whole number above 0');
+  }
   try { await assertPublicUrl(b.appUrl); } catch (e) { return err(c, 400, `appUrl: ${e.message}`); }
   let budget = Number(b.budgetUsdc ?? 0); let endsAt = b.endsAt;
   if (!SKIP_CHAIN_CHECKS) {
@@ -125,8 +135,10 @@ app.get('/api/campaigns/:id/reports', async (c) => c.json((await q(
 
 // ---------------------------------------------------------------- testers
 app.post('/api/testers', async (c) => {
-  const b = await c.req.json();
+  const b = await jsonBody(c);
+  if (!b) return err(c, 400, BAD_JSON);
   if (!b.hederaAccountId || !b.evmAddress) return err(c, 400, 'hederaAccountId and evmAddress required');
+  if (typeof b.hederaAccountId !== 'string' || typeof b.evmAddress !== 'string') return err(c, 400, 'hederaAccountId and evmAddress must be text');
   const existing = await one('SELECT * FROM testers WHERE hedera_account_id=$1', [b.hederaAccountId]);
   if (existing) return c.json({ id: existing.id });
   if (!SKIP_CHAIN_CHECKS) {
@@ -149,7 +161,8 @@ app.get('/api/testers/:id', async (c) => {
 
 // ---------------------------------------------------------------- tester sessions (called by the package)
 app.post('/api/tester-sessions', async (c) => {
-  const b = await c.req.json();
+  const b = await jsonBody(c);
+  if (!b) return err(c, 400, BAD_JSON);
   const campaign = await one("SELECT * FROM campaigns WHERE id=$1 AND status='FUNDED'", [b.campaignId]);
   if (!campaign) return err(c, 404, 'campaign not found or not active');
   const tester = await one('SELECT * FROM testers WHERE id=$1', [b.testerId]);
@@ -178,11 +191,13 @@ app.post('/api/tester-sessions', async (c) => {
 app.post('/api/tester-sessions/:id/events', async (c) => {
   const s = await sessionFromAuth(c, c.req.param('id'));
   if (!s) return err(c, 401, 'invalid or expired session');
-  const b = await c.req.json();
-  if (!Array.isArray(b.events) || typeof b.seq !== 'number') return err(c, 400, 'seq and events required');
+  const b = await jsonBody(c);
+  if (!b) return err(c, 400, BAD_JSON);
+  const bad = eventBatchError(b);
+  if (bad) return err(c, 400, bad);
   await q(`INSERT INTO session_events (session_id, seq, events, console_errors, failed_requests) VALUES ($1,$2,$3,$4,$5)
     ON CONFLICT (session_id, seq) DO NOTHING`,
-    [s.id, b.seq, JSON.stringify(b.events), JSON.stringify(b.consoleErrors ?? []), JSON.stringify(b.failedRequests ?? [])]);
+    [s.id, b.seq, JSON.stringify(b.events), JSON.stringify(capList(b.consoleErrors)), JSON.stringify(capList(b.failedRequests))]);
   await q('UPDATE sessions SET event_count = event_count + $2 WHERE id=$1', [s.id, b.events.length]);
   return c.body(null, 204);
 });
@@ -196,10 +211,12 @@ app.post('/api/tester-sessions/:id/end', async (c) => {
 });
 
 app.post('/api/reports', async (c) => {
-  const b = await c.req.json();
+  const b = await jsonBody(c);
+  if (!b) return err(c, 400, BAD_JSON);
   const s = await sessionFromAuth(c, b.sessionId);
   if (!s) return err(c, 401, 'invalid or expired session');
-  if (!b.title || !b.actual) return err(c, 400, 'title and actual required');
+  const bad = reportInputError(b);
+  if (bad) return err(c, 400, bad);
   const { n } = await one('SELECT count(*)::int AS n FROM reports WHERE session_id=$1', [s.id]);
   if (n >= MAX_REPORTS_PER_SESSION) return err(c, 429, `at most ${MAX_REPORTS_PER_SESSION} reports per session`);
   const tester = await one('SELECT evm_address, blocked_reason FROM testers WHERE id=$1', [s.tester_id]);
@@ -228,7 +245,8 @@ app.post('/api/reports/:id/review', async (c) => {
   if (!campaign) return err(c, 401, 'x-dev-token for this campaign required');
   const no = reviewRefusal(r);
   if (no) return err(c, no.status, no.error);
-  const b = await c.req.json();
+  const b = await jsonBody(c);
+  if (!b) return err(c, 400, BAD_JSON);
   if (!['REPRODUCED', 'NOT_REPRODUCED'].includes(b.decision)) return err(c, 400, 'decision must be REPRODUCED or NOT_REPRODUCED');
   if (b.decision === 'REPRODUCED' && !['low', 'medium', 'high'].includes(b.severity)) return err(c, 400, 'severity required');
   if (!SKIP_CHAIN_CHECKS) {
