@@ -33,6 +33,12 @@ Result (Dec 5, testnet) — all passed:
 Notes: set client max tx fee to 100 HBAR (token create ~ $1 = ~22 HBAR at today's price);
 read balances from the mirror node (AccountBalanceQuery returned BUSY on testnet).
 
+## tachi/ — Signet wallet to escrow calls on Tachi (separate test deployment)
+
+See `tachi/README.md`. `status.mjs` is read-only. `deposit.mjs --yes` and `core.mjs --send` move Signet test
+coins and are run by the owner. Dry run (Dec 6, no key): both deploys fit Tachi's 1,000,000 gas cap
+(TestUSDC 404,922, escrow 843,856), and the full flow passes 9/9 end-state checks on a local anvil.
+
 ## llm/ — Claude turns a session into steps (no element ids) and judges the verdict
 
 ```

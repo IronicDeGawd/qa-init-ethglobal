@@ -4,10 +4,14 @@
   "type": "module",
   "scripts": {
     "deploy": "node scripts/deploy.mjs",
-    "test:e2e": "node scripts/test-e2e.mjs"
+    "test:e2e": "node scripts/test-e2e.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "deploy:tachi": "node scripts/deploy-tachi.mjs"
   },
   "dependencies": {
     "@qa-init/hedera": "workspace:*",
-    "@hashgraph/sdk": "^2.81.0"
+    "@hashgraph/sdk": "^2.81.0",
+    "@qa-init/tachi": "workspace:*",
+    "ethers": "^6.13.0"
   }
 }

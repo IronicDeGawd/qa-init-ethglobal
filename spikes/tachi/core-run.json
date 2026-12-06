@@ -1,0 +1,415 @@
+{
+  "network": "tachi-signet",
+  "chainId": "1413695561",
+  "rpc": "https://rpc-signet.tachibtc.com",
+  "startedAt": "2026-12-06T10:14:09.932Z",
+  "owner": {
+    "pubKey": "e294dba51b24721d4c36e62b6becbd5ec1b36dc034736a0930668326c4f71afd",
+    "evm": "0x2bf7d4c59e2a96697e97082877ca13733a74cf2b",
+    "account": "https://signet.tachibtcscan.com/address/e294dba51b24721d4c36e62b6becbd5ec1b36dc034736a0930668326c4f71afd"
+  },
+  "tester": "0xc785c57e26e48557e7b7cb3e1ff253febcd7e708",
+  "treasury": "0x4661f87f20dd65cc20006e0c43d0ec60049a6414",
+  "measuredDeployGas": {
+    "TestUSDC": {
+      "gasUsed": 404922,
+      "gasLimit": 485907,
+      "reserveSats": 486,
+      "headroomToCap": 595078
+    },
+    "TachiCampaignEscrow": {
+      "gasUsed": 843844,
+      "gasLimit": 1000000,
+      "reserveSats": 1000,
+      "headroomToCap": 156156
+    }
+  },
+  "finishedAt": "2026-12-06T10:17:14.499Z",
+  "contracts": {
+    "token": "0xdf05702d13e06a0f6e78b40de297c05707c73d56",
+    "escrow": "0x6b71a9400da60a58b633641a13db04bfddf74cff",
+    "tokenLink": "https://signet.tachibtcscan.com/evm/contract/0xdf05702d13e06a0f6e78b40de297c05707c73d56",
+    "escrowLink": "https://signet.tachibtcscan.com/evm/contract/0x6b71a9400da60a58b633641a13db04bfddf74cff"
+  },
+  "campaignId": 1,
+  "steps": [
+    {
+      "step": "deploy TestUSDC",
+      "hash": "0bf4acb52b088efad7d5d9934958e492e1163e9f20573bf422b1a406527d7731",
+      "link": "https://signet.tachibtcscan.com/tx/0bf4acb52b088efad7d5d9934958e492e1163e9f20573bf422b1a406527d7731",
+      "status": "SUCCESS",
+      "gasUsed": 404922,
+      "gasLimit": 485907,
+      "feeSats": 405,
+      "refundSats": 81,
+      "height": 2104275,
+      "revert": null,
+      "contractAddress": "0xdf05702d13e06a0f6e78b40de297c05707c73d56",
+      "events": []
+    },
+    {
+      "step": "deploy TachiCampaignEscrow",
+      "hash": "a30054bb209312cd7cf6089de22d7dfaa4400b56878e579b774b7dec7df3b150",
+      "link": "https://signet.tachibtcscan.com/tx/a30054bb209312cd7cf6089de22d7dfaa4400b56878e579b774b7dec7df3b150",
+      "status": "SUCCESS",
+      "gasUsed": 843844,
+      "gasLimit": 1000000,
+      "feeSats": 844,
+      "refundSats": 156,
+      "height": 2104278,
+      "revert": null,
+      "contractAddress": "0x6b71a9400da60a58b633641a13db04bfddf74cff",
+      "events": []
+    },
+    {
+      "step": "mint 20 tUSDC to owner",
+      "hash": "48fd381c1a907daeb808f70b6ad2c14b1c1a30c3fdf7094d194e49eac857f41b",
+      "link": "https://signet.tachibtcscan.com/tx/48fd381c1a907daeb808f70b6ad2c14b1c1a30c3fdf7094d194e49eac857f41b",
+      "status": "SUCCESS",
+      "gasUsed": 68283,
+      "gasLimit": 81940,
+      "feeSats": 69,
+      "refundSats": 13,
+      "height": 2104279,
+      "revert": null,
+      "contractAddress": null,
+      "events": [
+        {
+          "address": "0xdF05702d13e06A0f6e78B40dE297c05707c73D56",
+          "event": "Transfer",
+          "args": {
+            "from": "0x0000000000000000000000000000000000000000",
+            "to": "0x2bF7D4C59e2a96697e97082877Ca13733a74cF2B",
+            "value": "20000000"
+          }
+        }
+      ]
+    },
+    {
+      "step": "approve budget + bond",
+      "hash": "920f49bc53849e5cf791384ae309efcd79a90a38ca503bd9dab9e1989abda449",
+      "link": "https://signet.tachibtcscan.com/tx/920f49bc53849e5cf791384ae309efcd79a90a38ca503bd9dab9e1989abda449",
+      "status": "SUCCESS",
+      "gasUsed": 46115,
+      "gasLimit": 55338,
+      "feeSats": 47,
+      "refundSats": 9,
+      "height": 2104280,
+      "revert": null,
+      "contractAddress": null,
+      "events": [
+        {
+          "address": "0xdF05702d13e06A0f6e78B40dE297c05707c73D56",
+          "event": "Approval",
+          "args": {
+            "owner": "0x2bF7D4C59e2a96697e97082877Ca13733a74cF2B",
+            "spender": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "value": "10500000"
+          }
+        }
+      ]
+    },
+    {
+      "step": "createCampaign 10 tUSDC",
+      "hash": "6e80911a6746908af354012b095b3f4149ca181ae221ed6f92c3f808d373e62c",
+      "link": "https://signet.tachibtcscan.com/tx/6e80911a6746908af354012b095b3f4149ca181ae221ed6f92c3f808d373e62c",
+      "status": "SUCCESS",
+      "gasUsed": 151245,
+      "gasLimit": 181494,
+      "feeSats": 152,
+      "refundSats": 30,
+      "height": 2104281,
+      "revert": null,
+      "contractAddress": null,
+      "events": [
+        {
+          "address": "0xdF05702d13e06A0f6e78B40dE297c05707c73D56",
+          "event": "Transfer",
+          "args": {
+            "from": "0x2bF7D4C59e2a96697e97082877Ca13733a74cF2B",
+            "to": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "value": "10000000"
+          }
+        },
+        {
+          "address": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+          "event": "CampaignCreated",
+          "args": {
+            "id": "1",
+            "developer": "0x2bF7D4C59e2a96697e97082877Ca13733a74cF2B",
+            "budget": "10000000",
+            "endsAt": "1796552200"
+          }
+        }
+      ]
+    },
+    {
+      "step": "stakeBond 0.5 tUSDC",
+      "hash": "dd77ca8d89580d3bb107888308bf04935d40d4ac64f2bf1f129d48cef2bc8b19",
+      "link": "https://signet.tachibtcscan.com/tx/dd77ca8d89580d3bb107888308bf04935d40d4ac64f2bf1f129d48cef2bc8b19",
+      "status": "SUCCESS",
+      "gasUsed": 62367,
+      "gasLimit": 74841,
+      "feeSats": 63,
+      "refundSats": 12,
+      "height": 2104283,
+      "revert": null,
+      "contractAddress": null,
+      "events": [
+        {
+          "address": "0xdF05702d13e06A0f6e78B40dE297c05707c73D56",
+          "event": "Transfer",
+          "args": {
+            "from": "0x2bF7D4C59e2a96697e97082877Ca13733a74cF2B",
+            "to": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "value": "500000"
+          }
+        },
+        {
+          "address": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+          "event": "BondStaked",
+          "args": {
+            "tester": "0x2bF7D4C59e2a96697e97082877Ca13733a74cF2B",
+            "amount": "500000",
+            "total": "500000"
+          }
+        }
+      ]
+    },
+    {
+      "step": "chargeReportFee 0.05 tUSDC",
+      "hash": "e330906abe574d179c678531c75a6484dfeaeef92aa8154d0adacf6598dfb7ad",
+      "link": "https://signet.tachibtcscan.com/tx/e330906abe574d179c678531c75a6484dfeaeef92aa8154d0adacf6598dfb7ad",
+      "status": "SUCCESS",
+      "gasUsed": 86570,
+      "gasLimit": 103884,
+      "feeSats": 87,
+      "refundSats": 17,
+      "height": 2104284,
+      "revert": null,
+      "contractAddress": null,
+      "events": [
+        {
+          "address": "0xdF05702d13e06A0f6e78B40dE297c05707c73D56",
+          "event": "Transfer",
+          "args": {
+            "from": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "to": "0x4661f87f20Dd65Cc20006E0C43d0Ec60049a6414",
+            "value": "50000"
+          }
+        },
+        {
+          "address": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+          "event": "ReportFee",
+          "args": {
+            "id": "1",
+            "fee": "50000",
+            "reportHash": "0xf9b9083cf32dccd003688cd90c72efa5cf8851a172b9ab974bcb29787e5f8bf1"
+          }
+        }
+      ]
+    },
+    {
+      "step": "payout 1 tUSDC to tester (+10%)",
+      "hash": "09100d51a1df0a03e30232c7c2d4071f34fcf318674b13bf263d7bb54352c905",
+      "link": "https://signet.tachibtcscan.com/tx/09100d51a1df0a03e30232c7c2d4071f34fcf318674b13bf263d7bb54352c905",
+      "status": "SUCCESS",
+      "gasUsed": 104153,
+      "gasLimit": 124984,
+      "feeSats": 105,
+      "refundSats": 20,
+      "height": 2104285,
+      "revert": null,
+      "contractAddress": null,
+      "events": [
+        {
+          "address": "0xdF05702d13e06A0f6e78B40dE297c05707c73D56",
+          "event": "Transfer",
+          "args": {
+            "from": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "to": "0xC785c57e26E48557E7B7Cb3e1ff253fEBcd7e708",
+            "value": "1000000"
+          }
+        },
+        {
+          "address": "0xdF05702d13e06A0f6e78B40dE297c05707c73D56",
+          "event": "Transfer",
+          "args": {
+            "from": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "to": "0x4661f87f20Dd65Cc20006E0C43d0Ec60049a6414",
+            "value": "100000"
+          }
+        },
+        {
+          "address": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+          "event": "Payout",
+          "args": {
+            "id": "1",
+            "tester": "0xC785c57e26E48557E7B7Cb3e1ff253fEBcd7e708",
+            "amount": "1000000",
+            "fee": "100000",
+            "verdictHash": "0x8b347c332af536d2faaf25ea290b54182779baa3396907fd09cbd6267df2ba3b"
+          }
+        }
+      ]
+    },
+    {
+      "step": "slash owner bond 0.10 tUSDC",
+      "hash": "3f2380fb662fc36aee941451ac8281917f5ab6ee2e274289677886b077fa0426",
+      "link": "https://signet.tachibtcscan.com/tx/3f2380fb662fc36aee941451ac8281917f5ab6ee2e274289677886b077fa0426",
+      "status": "SUCCESS",
+      "gasUsed": 45427,
+      "gasLimit": 54513,
+      "feeSats": 46,
+      "refundSats": 9,
+      "height": 2104287,
+      "revert": null,
+      "contractAddress": null,
+      "events": [
+        {
+          "address": "0xdF05702d13e06A0f6e78B40dE297c05707c73D56",
+          "event": "Transfer",
+          "args": {
+            "from": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "to": "0x4661f87f20Dd65Cc20006E0C43d0Ec60049a6414",
+            "value": "100000"
+          }
+        },
+        {
+          "address": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+          "event": "Slashed",
+          "args": {
+            "tester": "0x2bF7D4C59e2a96697e97082877Ca13733a74cF2B",
+            "amount": "100000",
+            "verdictHash": "0x4b7b15cab36ad8b2ff7821701e12cdc1a4c8680a214c7c16bdc97a88550544b1"
+          }
+        }
+      ]
+    },
+    {
+      "step": "REJECTED: non-agent payout (simulated)",
+      "from": "0xc785c57e26e48557e7b7cb3e1ff253febcd7e708",
+      "status": "REVERTED",
+      "gasUsed": 22732,
+      "revert": "NotAgent",
+      "returnData": "0x0d9ab13f"
+    },
+    {
+      "step": "REJECTED: overspend payout (sent)",
+      "hash": "966048c90f5e800bfc5b36942e18be80429d9fdae994406070a37900d305992a",
+      "link": "https://signet.tachibtcscan.com/tx/966048c90f5e800bfc5b36942e18be80429d9fdae994406070a37900d305992a",
+      "status": "REVERTED",
+      "gasUsed": 29549,
+      "gasLimit": 35459,
+      "feeSats": 30,
+      "refundSats": 6,
+      "height": 2104288,
+      "revert": "InsufficientBudget",
+      "contractAddress": null,
+      "events": []
+    },
+    {
+      "step": "refund leftover to developer",
+      "hash": "8735e4827647ad86253f924e3a643c0692d1ef009ba23c97018b63c4a4f9f8e5",
+      "link": "https://signet.tachibtcscan.com/tx/8735e4827647ad86253f924e3a643c0692d1ef009ba23c97018b63c4a4f9f8e5",
+      "status": "SUCCESS",
+      "gasUsed": 47140,
+      "gasLimit": 56568,
+      "feeSats": 48,
+      "refundSats": 9,
+      "height": 2104309,
+      "revert": null,
+      "contractAddress": null,
+      "events": [
+        {
+          "address": "0xdF05702d13e06A0f6e78B40dE297c05707c73D56",
+          "event": "Transfer",
+          "args": {
+            "from": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "to": "0x2bF7D4C59e2a96697e97082877Ca13733a74cF2B",
+            "value": "8850000"
+          }
+        },
+        {
+          "address": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+          "event": "Refunded",
+          "args": {
+            "id": "1",
+            "developer": "0x2bF7D4C59e2a96697e97082877Ca13733a74cF2B",
+            "amount": "8850000"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "owner": "18350000",
+    "tester": "1000000",
+    "treasury": "250000",
+    "escrow": "400000",
+    "ownerBond": "400000",
+    "campaign": {
+      "remaining": "0",
+      "paidOut": "1000000",
+      "fees": "150000",
+      "status": 2
+    }
+  },
+  "checks": [
+    {
+      "name": "owner",
+      "ok": true,
+      "got": "18350000",
+      "want": "18350000"
+    },
+    {
+      "name": "tester",
+      "ok": true,
+      "got": "1000000",
+      "want": "1000000"
+    },
+    {
+      "name": "treasury",
+      "ok": true,
+      "got": "250000",
+      "want": "250000"
+    },
+    {
+      "name": "escrow",
+      "ok": true,
+      "got": "400000",
+      "want": "400000"
+    },
+    {
+      "name": "ownerBond",
+      "ok": true,
+      "got": "400000",
+      "want": "400000"
+    },
+    {
+      "name": "campaign.remaining",
+      "ok": true,
+      "got": "0",
+      "want": "0"
+    },
+    {
+      "name": "campaign.paidOut",
+      "ok": true,
+      "got": "1000000",
+      "want": "1000000"
+    },
+    {
+      "name": "campaign.fees",
+      "ok": true,
+      "got": "150000",
+      "want": "150000"
+    },
+    {
+      "name": "campaign.status",
+      "ok": true,
+      "got": "2",
+      "want": "2"
+    }
+  ],
+  "ok": true
+}

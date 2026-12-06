@@ -1,0 +1,17 @@
+{
+  "name": "spike-tachi",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "status": "node --env-file=../../.env status.mjs",
+    "core": "node --env-file=../../.env core.mjs"
+  },
+  "dependencies": {
+    "@noble/curves": "^2.4.0",
+    "@tachibtc/tachi-sdk-ts": "0.3.0",
+    "@tachibtc/taurus-vault-core": "0.4.1",
+    "@tachibtc/taurus-wallet-aggregator": "0.4.5",
+    "ethers": "^6.13.0",
+    "solc": "0.8.39"
+  }
+}
