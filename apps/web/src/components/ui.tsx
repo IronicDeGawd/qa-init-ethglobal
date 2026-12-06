@@ -58,7 +58,8 @@ export function ButtonLink({ look = "primary", className, ...props }: ComponentP
 
 /** IDs, hashes and amounts. */
 export function Mono({ children, className }: { children: ReactNode; className?: string }) {
-  return <span className={cx("font-mono", className)}>{children}</span>;
+  // Ids, hashes and amounts must survive a browser's page translation unchanged.
+  return <span translate="no" className={cx("font-mono", className)}>{children}</span>;
 }
 
 /** USDC amount with two decimals; `sign` adds + or - and colours it by direction. */

@@ -34,6 +34,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="group/shell grid min-h-screen md:grid-cols-[232px_minmax(0,1fr)] has-[[data-full-width]]:block">
       <NetMemory />
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-panel focus:px-3 focus:py-2 focus:text-sm"
+      >
+        Skip to content
+      </a>
       <aside
         className={cx(
           // Below md the menu opens as a panel under the top bar; from md up it is the sticky sidebar.
@@ -76,7 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="border-b border-line px-4 py-2 group-has-[[data-full-width]]/shell:hidden md:px-7 lg:hidden">
           <NetMeaning />
         </div>
-        <main className="min-w-0 flex-1">{children}</main>
+        <main id="main" className="min-w-0 flex-1">{children}</main>
       </div>
     </div>
   );
