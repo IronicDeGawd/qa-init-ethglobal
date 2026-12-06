@@ -138,8 +138,11 @@ const expectWallet = 500_000 + Math.round((payouts.bug[rReal.severity] + payouts
 const wallet = await tokenBalance(tester.id, dep.usdcTokenId);
 check('tester wallet = bond change + bug + session + reviewed bug', wallet === expectWallet, `${wallet / 1e6} USDC (expected ${expectWallet / 1e6})`);
 check('bond slashed once', (await bondOf(tester.evm)) === 400_000);
-const hcs = await mirror(`/topics/${dep.verdictsTopicId}/messages/${rReal.hcsSeq}`);
-check('verdicts are on HCS', JSON.parse(Buffer.from(hcs.message, 'base64').toString()).reportId === rReal.id, `${dep.verdictsTopicId} #${rReal.hcsSeq}`);
+// The agent stores the verdict first and the HCS sequence number after publishing, so read the report again.
+const hcsSeq = (await reportById(campaign.id, rReal.id)).hcsSeq;
+const hcs = await mirror(`/topics/${dep.verdictsTopicId}/messages/${hcsSeq}`);
+check('verdicts are on HCS', JSON.parse(Buffer.from(hcs.message, 'base64').toString()).reportId === rReal.id, `${dep.verdictsTopicId} #${hcsSeq}`);
+check('report carries what was really paid and charged', rReal.paidUsdc === payouts.bug[rReal.severity] && rReal.feeChargedUsdc === 0.05, `paid ${rReal.paidUsdc}, fee ${rReal.feeChargedUsdc}`);
 const pnl = await must(api('GET', '/api/agent/pnl'));
 check('agent books revenue and real costs', pnl.revenueUsd > 0 && pnl.costsUsd > 0, `revenue $${pnl.revenueUsd}, costs $${pnl.costsUsd}, profit $${pnl.profitUsd}`);
 console.log(`${checks.filter(Boolean).length}/${checks.length} checks passed`);
