@@ -6,9 +6,11 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { bodyLimit } from 'hono/body-limit';
 import { serve } from '@hono/node-server';
-import { q, one, newId, sha256, enqueue, migrate } from '@qa-init/db';
+import { q, one, newId, sha256, enqueue, migrate, withTx } from '@qa-init/db';
 import { deployment, onchainCampaign, hasBond, evmOf, NETWORK, HASHSCAN } from '@qa-init/hedera';
 import { assertPublicUrl } from '@qa-init/netguard';
+import { reviewRefusal, chainRefusal, REVIEW_ERRORS, reportInputError, eventBatchError, capList, isJsonObject } from './rules.mjs';
+import { campaignOut, reportOut, testerReportOut, campaignListQuery, TESTER_REPORTS_LIMIT } from './out.mjs';
 
 const app = new Hono();
 app.use('*', cors({ origin: (o) => o || '*', allowHeaders: ['content-type', 'authorization', 'x-dev-token'], credentials: false }));
@@ -17,8 +19,14 @@ const TURNSTILE_SECRET = process.env.TURNSTILE_SECRET || '1x00000000000000000000
 const SESSION_HOURS = 2;
 const MAX_REPORTS_PER_SESSION = 5;
 const MIN_EVENTS_FOR_SESSION_REVIEW = 20;
+const NO_EVENTS = 'this session has recorded nothing yet: use the app for a moment, then report the bug';
 const SKIP_CHAIN_CHECKS = process.env.SKIP_CHAIN_CHECKS === '1'; // local UI dev only
 const err = (c, status, message) => c.json({ error: message }, status);
+const BAD_JSON = 'request body must be a JSON object';
+/** The request's JSON object, or null when the body is missing, not JSON, or not an object (the route answers 400). */
+async function jsonBody(c) {
+  try { const b = await c.req.json(); return isJsonObject(b) ? b : null; } catch { return null; }
+}
 
 // Size and rate limits for everything that writes. rrweb batches with a full page snapshot can be large, hence 5 MB.
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
@@ -60,17 +68,6 @@ async function devCampaign(c, campaignId) {
   return one('SELECT * FROM campaigns WHERE id=$1 AND dev_token_hash=$2', [campaignId, sha256(t)]);
 }
 
-const campaignOut = (r) => r && ({
-  id: r.id, appUrl: r.app_url, status: r.status, budgetUsdc: Number(r.budget_usdc), spentUsdc: Number(r.spent_usdc),
-  payouts: r.payouts, endsAt: r.ends_at, chainCampaignId: r.chain_campaign_id,
-});
-const reportOut = (r) => ({
-  id: r.id, sessionId: r.session_id, title: r.title, expected: r.expected, actual: r.actual, verdict: r.verdict,
-  severity: r.severity ?? undefined, reason: r.reason ?? undefined, evidence: r.evidence ?? undefined,
-  payoutTx: r.payout_tx ?? undefined, hcsSeq: r.hcs_seq ?? undefined, duplicateOf: r.duplicate_of ?? undefined,
-  reviewedBy: r.reviewed_by ?? undefined, moneyError: r.money_error ?? undefined, screenshotUrl: r.screenshot ? `/api/reports/${r.id}/screenshot` : undefined,
-});
-
 app.get('/health', (c) => c.json({ ok: true }));
 app.get('/api/agent', (c) => {
   const d = deployment();
@@ -80,14 +77,23 @@ app.get('/api/agent', (c) => {
 });
 
 // ---------------------------------------------------------------- campaigns
-app.get('/api/campaigns', async (c) => c.json((await q('SELECT * FROM campaigns ORDER BY created_at DESC')).rows.map(campaignOut)));
+// ?developer=0.0.x lists only the campaigns that account funded (exact match).
+app.get('/api/campaigns', async (c) => {
+  const { text, params } = campaignListQuery(c.req.query('developer'));
+  return c.json((await q(text, params)).rows.map(campaignOut));
+});
 app.get('/api/campaigns/:id', async (c) => {
   const r = await one('SELECT * FROM campaigns WHERE id=$1', [c.req.param('id')]);
   return r ? c.json(campaignOut(r)) : err(c, 404, 'not found');
 });
 app.post('/api/campaigns', async (c) => {
-  const b = await c.req.json();
+  const b = await jsonBody(c);
+  if (!b) return err(c, 400, BAD_JSON);
   if (!b.appUrl || !b.payouts || !b.developerAccountId || !b.chainCampaignId) return err(c, 400, 'appUrl, payouts, developerAccountId, chainCampaignId required');
+  if (typeof b.appUrl !== 'string' || typeof b.developerAccountId !== 'string' || typeof b.payouts !== 'object'
+    || !(Number.isInteger(Number(b.chainCampaignId)) && Number(b.chainCampaignId) > 0)) {
+    return err(c, 400, 'appUrl and developerAccountId must be text, payouts an object, chainCampaignId a whole number above 0');
+  }
   try { await assertPublicUrl(b.appUrl); } catch (e) { return err(c, 400, `appUrl: ${e.message}`); }
   let budget = Number(b.budgetUsdc ?? 0); let endsAt = b.endsAt;
   if (!SKIP_CHAIN_CHECKS) {
@@ -121,8 +127,10 @@ app.get('/api/campaigns/:id/reports', async (c) => c.json((await q(
 
 // ---------------------------------------------------------------- testers
 app.post('/api/testers', async (c) => {
-  const b = await c.req.json();
+  const b = await jsonBody(c);
+  if (!b) return err(c, 400, BAD_JSON);
   if (!b.hederaAccountId || !b.evmAddress) return err(c, 400, 'hederaAccountId and evmAddress required');
+  if (typeof b.hederaAccountId !== 'string' || typeof b.evmAddress !== 'string') return err(c, 400, 'hederaAccountId and evmAddress must be text');
   const existing = await one('SELECT * FROM testers WHERE hedera_account_id=$1', [b.hederaAccountId]);
   if (existing) return c.json({ id: existing.id });
   if (!SKIP_CHAIN_CHECKS) {
@@ -142,10 +150,18 @@ app.get('/api/testers/:id', async (c) => {
   return c.json({ id: t.id, hederaAccountId: t.hedera_account_id, github: t.github, bondUsdc: Number(t.bond_usdc),
     earnedUsdc: Number(t.earned_usdc), ensName: t.ens_name ?? undefined });
 });
+// The tester's own reports across campaigns, newest first.
+app.get('/api/testers/:id/reports', async (c) => {
+  const t = await one('SELECT id FROM testers WHERE id=$1', [c.req.param('id')]);
+  if (!t) return err(c, 404, 'not found');
+  return c.json((await q(`SELECT r.*, c.app_url AS campaign_app_url FROM reports r JOIN campaigns c ON c.id = r.campaign_id
+    WHERE r.tester_id=$1 ORDER BY r.created_at DESC LIMIT $2`, [t.id, TESTER_REPORTS_LIMIT])).rows.map(testerReportOut));
+});
 
 // ---------------------------------------------------------------- tester sessions (called by the package)
 app.post('/api/tester-sessions', async (c) => {
-  const b = await c.req.json();
+  const b = await jsonBody(c);
+  if (!b) return err(c, 400, BAD_JSON);
   const campaign = await one("SELECT * FROM campaigns WHERE id=$1 AND status='FUNDED'", [b.campaignId]);
   if (!campaign) return err(c, 404, 'campaign not found or not active');
   const tester = await one('SELECT * FROM testers WHERE id=$1', [b.testerId]);
@@ -174,11 +190,13 @@ app.post('/api/tester-sessions', async (c) => {
 app.post('/api/tester-sessions/:id/events', async (c) => {
   const s = await sessionFromAuth(c, c.req.param('id'));
   if (!s) return err(c, 401, 'invalid or expired session');
-  const b = await c.req.json();
-  if (!Array.isArray(b.events) || typeof b.seq !== 'number') return err(c, 400, 'seq and events required');
+  const b = await jsonBody(c);
+  if (!b) return err(c, 400, BAD_JSON);
+  const bad = eventBatchError(b);
+  if (bad) return err(c, 400, bad);
   await q(`INSERT INTO session_events (session_id, seq, events, console_errors, failed_requests) VALUES ($1,$2,$3,$4,$5)
     ON CONFLICT (session_id, seq) DO NOTHING`,
-    [s.id, b.seq, JSON.stringify(b.events), JSON.stringify(b.consoleErrors ?? []), JSON.stringify(b.failedRequests ?? [])]);
+    [s.id, b.seq, JSON.stringify(b.events), JSON.stringify(capList(b.consoleErrors)), JSON.stringify(capList(b.failedRequests))]);
   await q('UPDATE sessions SET event_count = event_count + $2 WHERE id=$1', [s.id, b.events.length]);
   return c.body(null, 204);
 });
@@ -192,21 +210,32 @@ app.post('/api/tester-sessions/:id/end', async (c) => {
 });
 
 app.post('/api/reports', async (c) => {
-  const b = await c.req.json();
+  const b = await jsonBody(c);
+  if (!b) return err(c, 400, BAD_JSON);
   const s = await sessionFromAuth(c, b.sessionId);
   if (!s) return err(c, 401, 'invalid or expired session');
-  if (!b.title || !b.actual) return err(c, 400, 'title and actual required');
-  const { n } = await one('SELECT count(*)::int AS n FROM reports WHERE session_id=$1', [s.id]);
-  if (n >= MAX_REPORTS_PER_SESSION) return err(c, 429, `at most ${MAX_REPORTS_PER_SESSION} reports per session`);
+  const bad = reportInputError(b);
+  if (bad) return err(c, 400, bad);
+  if (!s.event_count) return err(c, 409, NO_EVENTS);
   const tester = await one('SELECT evm_address, blocked_reason FROM testers WHERE id=$1', [s.tester_id]);
   if (tester.blocked_reason) return err(c, 403, `tester is blocked: ${tester.blocked_reason}`);
   if (!SKIP_CHAIN_CHECKS && !(await hasBond(tester.evm_address).catch(() => false))) return err(c, 402, 'tester bond is empty');
-  const id = newId('r');
-  await q(`INSERT INTO reports (id, session_id, campaign_id, tester_id, title, expected, actual, at_ts)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-    [id, s.id, s.campaign_id, s.tester_id, b.title, b.expected ?? '', b.actual, b.atTimestamp ?? Date.now()]);
-  await enqueue('verify_report', { reportId: id });
-  return c.json({ reportId: id }, 201);
+  // The session row is locked while counting, so parallel posts cannot get past the cap. The job is queued in the
+  // same transaction: a report exists only with its job.
+  const out = await withTx(async (db) => {
+    const sess = (await db.query('SELECT event_count FROM sessions WHERE id=$1 FOR UPDATE', [s.id])).rows[0];
+    if (!sess?.event_count) return { status: 409, error: NO_EVENTS };
+    const { n } = (await db.query('SELECT count(*)::int AS n FROM reports WHERE session_id=$1', [s.id])).rows[0];
+    if (n >= MAX_REPORTS_PER_SESSION) return { status: 429, error: `at most ${MAX_REPORTS_PER_SESSION} reports per session` };
+    const id = newId('r');
+    await db.query(`INSERT INTO reports (id, session_id, campaign_id, tester_id, title, expected, actual, at_ts)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [id, s.id, s.campaign_id, s.tester_id, b.title, b.expected ?? '', b.actual, b.atTimestamp ?? Date.now()]);
+    await db.query('INSERT INTO jobs (kind, payload) VALUES ($1, $2)', ['verify_report', { reportId: id }]);
+    return { id };
+  });
+  if (out.error) return err(c, out.status, out.error);
+  return c.json({ reportId: out.id }, 201);
 });
 
 // ---------------------------------------------------------------- developer review
@@ -215,16 +244,27 @@ app.get('/api/reports/:id/screenshot', async (c) => {
   if (!r?.screenshot) return err(c, 404, 'no screenshot');
   return c.body(Buffer.from(r.screenshot, 'base64'), 200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' });
 });
-// INCONCLUSIVE reports wait for the developer: pay (with a severity) or reject (slashes the bond).
+// INCONCLUSIVE reports the agent checked wait for the developer: pay (with a severity) or reject (slashes the bond).
+// Reports it never checked, and reports of a campaign no longer active on-chain, are refused: nothing is queued.
 app.post('/api/reports/:id/review', async (c) => {
   const r = await one('SELECT * FROM reports WHERE id=$1', [c.req.param('id')]);
   if (!r) return err(c, 404, 'not found');
-  if (!(await devCampaign(c, r.campaign_id))) return err(c, 401, 'x-dev-token for this campaign required');
-  if (r.verdict !== 'INCONCLUSIVE' || r.reviewed_by === 'developer') return err(c, 409, 'only unreviewed INCONCLUSIVE reports can be reviewed');
-  const b = await c.req.json();
+  const campaign = await devCampaign(c, r.campaign_id);
+  if (!campaign) return err(c, 401, 'x-dev-token for this campaign required');
+  const no = reviewRefusal(r);
+  if (no) return err(c, no.status, no.error);
+  const b = await jsonBody(c);
+  if (!b) return err(c, 400, BAD_JSON);
   if (!['REPRODUCED', 'NOT_REPRODUCED'].includes(b.decision)) return err(c, 400, 'decision must be REPRODUCED or NOT_REPRODUCED');
   if (b.decision === 'REPRODUCED' && !['low', 'medium', 'high'].includes(b.severity)) return err(c, 400, 'severity required');
-  await q("UPDATE reports SET reviewed_by='developer' WHERE id=$1", [r.id]);
+  if (!SKIP_CHAIN_CHECKS) {
+    const off = chainRefusal(await onchainCampaign(campaign.chain_campaign_id).catch(() => null));
+    if (off) return err(c, off.status, off.error);
+  }
+  // Conditional, so two clicks racing past the checks above still queue one decision.
+  const claimed = await one(`UPDATE reports SET reviewed_by='developer'
+    WHERE id=$1 AND verdict='INCONCLUSIVE' AND reviewed_by IS DISTINCT FROM 'developer' RETURNING id`, [r.id]);
+  if (!claimed) return err(c, 409, REVIEW_ERRORS.notReviewable);
   await enqueue('review_decision', { reportId: r.id, decision: b.decision, severity: b.severity ?? null, note: String(b.note ?? '').slice(0, 300) });
   return c.json({ queued: true }, 202);
 });
@@ -246,7 +286,7 @@ app.get('/api/agent/pnl', async (c) => {
 });
 
 // ---------------------------------------------------------------- start
-for (const f of ['001_init.sql', '002_harden.sql', '003_tester_keys.sql']) await migrate(await readFile(new URL(`../sql/${f}`, import.meta.url), 'utf8'));
+for (const f of ['001_init.sql', '002_harden.sql', '003_tester_keys.sql', '004_report_money.sql']) await migrate(await readFile(new URL(`../sql/${f}`, import.meta.url), 'utf8'));
 const port = Number(process.env.API_PORT || 18790);
 // Loopback by default: a reverse proxy (Caddy) is the only public door. Set API_HOST=0.0.0.0 to expose it directly.
 const hostname = process.env.API_HOST || '127.0.0.1';

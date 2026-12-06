@@ -5,6 +5,7 @@
 import { makeBuyer, paidFetch, amountUsd, HBAR } from '@qa-init/x402';
 import { NETWORK, OPERATOR_ID, operatorKeyDer, mirror, tokenBalance } from '@qa-init/hedera';
 import { buildMessages, readOpinion } from './second-opinion-text.mjs';
+import { usdPerTinybar } from './llm-pay.mjs';
 
 const SELLER_URL = process.env.X402_SECOND_OPINION_URL || '';
 // A different model family from the agent's own, sold on both testnet and mainnet (some of the seller's
@@ -29,6 +30,8 @@ export async function buySecondOpinion({ report, reason, steps, errors }) {
   const caps = { [HBAR]: Math.round(MAX_HBAR * 1e8) };
   const usdcCap = Math.round(MAX_USDC * 1e6);
   if (await tokenBalance(OPERATOR_ID, USDC).catch(() => 0) >= usdcCap) caps[USDC] = usdcCap;
+  // The rate is read before paying: a mirror-node error after the payment would leave it unbooked.
+  const perTinybar = usdPerTinybar((await mirror('/network/exchangerate')).current_rate);
 
   const { response, payment } = await paidFetch(getBuyer(), SELLER_URL, {
     method: 'POST', headers: { 'content-type': 'application/json' },
@@ -36,8 +39,7 @@ export async function buySecondOpinion({ report, reason, steps, errors }) {
   }, { caps, prefer: [USDC, HBAR] });
 
   if (!payment?.settled) throw new Error(`second opinion not bought: seller answered ${response.status} without a settlement`);
-  const { current_rate: r } = await mirror('/network/exchangerate');
-  const costUsd = amountUsd(payment.requirement, r.cent_equivalent / r.hbar_equivalent / 100 / 1e8);
+  const costUsd = amountUsd(payment.requirement, perTinybar);
   // Paid, so it is booked even when the answer turns out to be unusable.
   const text = response.ok ? readOpinion(await response.json().catch(() => null)) : null;
   return { text, costUsd, txId: payment.txId, asset: payment.requirement.asset, amount: payment.requirement.amount,

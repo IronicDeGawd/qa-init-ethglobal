@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { treasuryConfig, payRules, usdPerTinybar, worstPaidUsd, treasuryRefusal, ledgerRows } from './llm-pay.mjs';
+import { treasuryConfig, payRules, usdPerTinybar, worstPaidUsd, treasuryRefusal, ledgerRows, treasuryCall, paidButUnanswered,
+  spendFileName } from './llm-pay.mjs';
 
 const HBAR = '0.0.0';
 
@@ -78,4 +79,28 @@ test('ledgerRows: paidOnly drops direct calls (a job that failed part-way)', () 
   const calls = [{ costUsd: 0.02 }, paid('0.0.1@1.2', 0.05)];
   assert.deepEqual(ledgerRows(calls, 'n', { paidOnly: true }).map((r) => r.txId), ['0.0.1@1.2']);
   assert.deepEqual(ledgerRows(calls, 'n').map((r) => r.txId), [null, '0.0.1@1.2']);
+});
+
+const payment = { txId: '0.0.1@9.9', seller: '0.0.5005', requirement: { asset: '0.0.456858', amount: '15000' } };
+
+test('treasuryCall: the paid call in the shape ledgerRows books', () => {
+  const c = treasuryCall({ payment, costUsd: 0.015, model: 'claude-sonnet-5-5' });
+  assert.deepEqual(c, { model: 'claude-sonnet-5-5', costUsd: 0.015, paidUsd: 0.015, txId: '0.0.1@9.9', asset: '0.0.456858', amount: '15000', payTo: '0.0.5005' });
+  assert.equal(ledgerRows([c], 'n', { paidOnly: true })[0].txId, '0.0.1@9.9');
+});
+
+test('paidButUnanswered: carries the paid call so a failed job still books it', () => {
+  const c = treasuryCall({ payment, costUsd: 0.015, model: 'm' });
+  const e = paidButUnanswered(502, c);
+  assert.match(e.message, /paid \(0\.0\.1@9\.9\) but sent no answer \(HTTP 502\)/);
+  assert.equal(e.paidCall, c);
+  const rows = ledgerRows([e.paidCall], 'Sonnet plan + Haiku judge (job failed)', { paidOnly: true });
+  assert.deepEqual(rows.map((r) => [r.amountUsd, r.txId]), [[-0.015, '0.0.1@9.9']]);
+});
+
+test('spendFileName: one file per network, unknown values count as testnet', () => {
+  assert.equal(spendFileName('mainnet'), 'llm-spend-mainnet.json');
+  assert.equal(spendFileName('testnet'), 'llm-spend-testnet.json');
+  assert.equal(spendFileName('previewnet'), 'llm-spend-testnet.json');
+  assert.equal(spendFileName(undefined), 'llm-spend-testnet.json');
 });
