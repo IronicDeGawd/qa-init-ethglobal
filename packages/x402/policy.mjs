@@ -15,18 +15,19 @@ const WHOLE = /^\d+$/;
 /**
  * Pick the first payment option the agent accepts, or say why none fits.
  * @param {object[]} accepts  `accepts` from the seller's PaymentRequired
- * @param {{ network: string, payer: string, caps: Record<string, bigint|number|string>, feePayers?: string[], prefer?: string[] }} rules
+ * @param {{ network: string, payer: string, caps: Record<string, bigint|number|string>, feePayers?: string[], prefer?: string[], payTo?: string[] }} rules
  *   caps: highest amount per asset in its smallest unit (tinybars for 0.0.0); an asset without a cap is refused.
  *   prefer: asset ids in order of preference; assets not listed come last.
+ *   payTo: when given, the only accounts the agent will pay (e.g. the team's own LLM treasury).
  * @returns {{ ok: true, requirement: object } | { ok: false, reasons: string[] }}
  */
 export function pickRequirement(accepts, rules) {
-  const { network, payer, caps = {}, prefer = [] } = rules;
+  const { network, payer, caps = {}, prefer = [], payTo } = rules;
   const feePayers = rules.feePayers ?? TRUSTED_FEE_PAYERS[network] ?? [];
   const reasons = [];
   const fits = [];
   for (const r of Array.isArray(accepts) ? accepts : []) {
-    const why = refuse(r, { network, payer, caps, feePayers });
+    const why = refuse(r, { network, payer, caps, feePayers, payTo });
     if (why) reasons.push(`${r?.asset ?? '?'} on ${r?.network ?? '?'}: ${why}`);
     else fits.push(r);
   }
@@ -36,13 +37,14 @@ export function pickRequirement(accepts, rules) {
   return { ok: true, requirement: fits[0] };
 }
 
-function refuse(r, { network, payer, caps, feePayers }) {
+function refuse(r, { network, payer, caps, feePayers, payTo }) {
   if (!r || typeof r !== 'object') return 'not an object';
   if (r.scheme !== 'exact') return `scheme ${r.scheme} is not supported`;
   if (r.network !== network) return 'different network';
   if (!ENTITY.test(String(r.asset ?? ''))) return 'asset is not a Hedera entity id';
   if (!ENTITY.test(String(r.payTo ?? ''))) return 'payTo is not a Hedera account id';
   if (r.payTo === payer) return 'payTo is the agent itself';
+  if (payTo && !payTo.includes(r.payTo)) return `payTo ${r.payTo} is not an expected payee`;
   const method = r.extra?.assetTransferMethod;
   if (method && method !== 'cryptoTransfer') return `transfer method ${method} is not supported`;
   if (!feePayers.includes(r.extra?.feePayer)) return `fee payer ${r.extra?.feePayer ?? 'missing'} is not trusted`;

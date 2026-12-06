@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paidFetch, HBAR } from './index.mjs';
+import { paidFetch, sellerUrlAllowed, HBAR } from './index.mjs';
 
 const USDC = '0.0.456858';
 const accepts = [
@@ -79,4 +79,25 @@ test('reports an unconfirmed settlement as not settled', async () => {
 
 test('refuses sellers that are not https', async () => {
   await assert.rejects(paidFetch(fakeBuyer(), 'http://seller.example/v1', {}, rules, seller().fetchImpl), /only https/);
+});
+
+test('allows plain http only to loopback hosts', async () => {
+  for (const url of ['http://127.0.0.1:18795/v1/infer', 'http://[::1]:18795/v1/infer', 'http://localhost:18795/v1/infer']) {
+    const { payment } = await paidFetch(fakeBuyer(), url, {}, rules, seller().fetchImpl);
+    assert.equal(payment.settled, true, url);
+  }
+  for (const url of ['http://10.0.0.5/v1', 'http://127.0.0.2/v1', 'http://localhost.evil.example/v1', 'http://127.0.0.1.nip.io/v1', 'ftp://127.0.0.1/v1']) {
+    const s = seller();
+    await assert.rejects(paidFetch(fakeBuyer(), url, {}, rules, s.fetchImpl), /only https/, url);
+    assert.equal(s.calls.length, 0, url);
+  }
+  assert.equal(sellerUrlAllowed('https://seller.example/v1'), true);
+});
+
+test('pays only an expected payee when one is pinned', async () => {
+  const buyer = fakeBuyer();
+  await assert.rejects(paidFetch(buyer, 'https://seller.example/v1', {}, { ...rules, payTo: ['0.0.555'] }, seller().fetchImpl), /not an expected payee/);
+  assert.equal(buyer.signed.length, 0);
+  const { payment } = await paidFetch(fakeBuyer(), 'https://seller.example/v1', {}, { ...rules, payTo: ['0.0.10976418'] }, seller().fetchImpl);
+  assert.equal(payment.seller, '0.0.10976418');
 });
