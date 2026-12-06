@@ -53,7 +53,7 @@ The daily budget is estimated from token usage with the same per-million-token p
 (`PRICE_FAST_IN/OUT`, `PRICE_STRONG_IN/OUT`, conservative defaults). Calls still running count toward the limits.
 A payment already used for a Claude call cannot buy a second one.
 
-On the agent side: `LLM_TREASURY_MAX_USDC` (default 0.06) and `LLM_TREASURY_MAX_HBAR` (default 1) cap each
+On the agent side: `LLM_TREASURY_MAX_USDC` (default 0.06) and `LLM_TREASURY_MAX_HBAR` (default 3) cap each
 payment, and `LLM_BUDGET_USD` still caps the agent's total LLM spend (checked against the largest possible
 payment before paying).
 

@@ -15,7 +15,8 @@ export function treasuryConfig(env, network) {
   const payTo = env.LLM_TREASURY_ACCOUNT_ID || '';
   if (!ENTITY.test(payTo)) throw new Error('LLM_TREASURY_URL is set, so LLM_TREASURY_ACCOUNT_ID must be the treasury\'s Hedera account id (0.0.x)');
   const maxUsdc = Number(env.LLM_TREASURY_MAX_USDC || 0.06);
-  const maxHbar = Number(env.LLM_TREASURY_MAX_HBAR || 1);
+  // The strong tier costs $0.05, about 1 HBAR at $0.05 per HBAR; 3 leaves room for a lower HBAR price.
+  const maxHbar = Number(env.LLM_TREASURY_MAX_HBAR || 3);
   if (!(maxUsdc > 0) || !(maxHbar > 0)) throw new Error('LLM_TREASURY_MAX_USDC and LLM_TREASURY_MAX_HBAR must be positive numbers');
   const usdc = env.LLM_TREASURY_USDC_TOKEN || USDC[network === 'mainnet' ? 'mainnet' : 'testnet'];
   return { url, payTo, maxUsdc, maxHbar, usdc };

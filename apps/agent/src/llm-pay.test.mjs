@@ -17,7 +17,7 @@ test('treasuryConfig: needs the treasury account id when the URL is set', () => 
 test('treasuryConfig: defaults, network USDC, overrides, bad caps', () => {
   const base = { LLM_TREASURY_URL: 'http://127.0.0.1:18795/v1/infer', LLM_TREASURY_ACCOUNT_ID: '0.0.5005' };
   assert.deepEqual(treasuryConfig(base, 'testnet'),
-    { url: base.LLM_TREASURY_URL, payTo: '0.0.5005', maxUsdc: 0.06, maxHbar: 1, usdc: '0.0.429274' });
+    { url: base.LLM_TREASURY_URL, payTo: '0.0.5005', maxUsdc: 0.06, maxHbar: 3, usdc: '0.0.429274' });
   assert.equal(treasuryConfig(base, 'mainnet').usdc, '0.0.456858');
   const c = treasuryConfig({ ...base, LLM_TREASURY_MAX_USDC: '0.1', LLM_TREASURY_MAX_HBAR: '2', LLM_TREASURY_USDC_TOKEN: '0.0.777' }, 'testnet');
   assert.deepEqual([c.maxUsdc, c.maxHbar, c.usdc], [0.1, 2, '0.0.777']);
