@@ -61,4 +61,9 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - Second opinion bought on the box for report `r_127a35b3a4347aea`: $0.0031 to the third-party seller, [tx](https://hashscan.io/testnet/transaction/0.0.7162784@1796533200.694614596), ledger topic message #40, `INPUT_COST` now in `/api/agent/pnl`.
 - Open point: at $0.01 / $0.05 per call the agent's booked LLM cost per report (about $0.06) is above the $0.05 report fee. The treasury prices are settings and should sit near real Claude cost.
 - Mainnet: treasury and second opinion are still switched off there; no mainnet payment yet.
+
+## Sunday 2026-12-06: prices lowered, mainnet switched on (11:10)
+- Treasury prices set near real Claude cost on both networks: fast (Haiku) $0.008, strong (Sonnet) $0.015. A testnet call at the new price settled ([tx](https://hashscan.io/testnet/transaction/0.0.7162784@1796533778.241881846)).
+- Mainnet: `qa-treasury-mainnet` running on 127.0.0.1:18796, paying account `0.0.10978013` allowed, treasury `0.0.10979153`. The mainnet agent now pays the treasury for Claude calls (USDC first, HBAR otherwise) and buys a third-party second opinion on undecided reports.
+- Quote checked on mainnet: strong = 0.015 USDC or about 0.30 HBAR. No mainnet payment has happened yet; the first one comes with the next mainnet report.
 - 18:36 check: HIP-1215 auto-refund ran on mainnet. Campaign #1 Ended, 1.25 USDC returned to the developer, float cost ~0.10 HBAR. Full mainnet lifecycle (fund → verify → pay/slash → HCS → refund) proven.
