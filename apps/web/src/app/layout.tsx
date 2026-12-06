@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AppShell } from "@/components/shell";
 import "./globals.css";
@@ -17,6 +17,9 @@ export const metadata: Metadata = {
   title: { default: "qa-init", template: "%s | qa-init" },
   description: "Real testers use your app. An AI agent replays every bug report and pays only for bugs it sees itself.",
 };
+
+// Matches the page background, so the browser's own bars blend in.
+export const viewport: Viewport = { themeColor: "#131316" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

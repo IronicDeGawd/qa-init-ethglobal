@@ -93,7 +93,7 @@ export function ExistingTesterForm({ network, onSaved }: { network: Net; onSaved
     <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[1fr_1.4fr_auto] sm:items-end">
       <label className="flex flex-col gap-1.5 text-[13px] text-mute">
         Tester id
-        <input className={INPUT} required autoComplete="off" spellCheck={false} placeholder="t_..." value={id} onChange={(e) => setId(e.target.value)} />
+        <input className={INPUT} required autoComplete="off" spellCheck={false} placeholder="t_…" value={id} onChange={(e) => setId(e.target.value)} />
       </label>
       <label className="flex flex-col gap-1.5 text-[13px] text-mute">
         Tester key, if you have it

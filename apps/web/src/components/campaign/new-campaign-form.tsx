@@ -198,7 +198,7 @@ export function NewCampaignForm({ net, agent }: { net: Net; agent: AgentInfo | n
           <Field label="App address, as normal users open it" error={showErrors ? errors.appUrl : undefined}>
             {(id) => (
               <div className="flex flex-wrap gap-2">
-                <input id={id} type="url" inputMode="url" placeholder="https://my-app.example.com" value={form.appUrl} onChange={set("appUrl")} className={cx(INPUT, "flex-1")} />
+                <input id={id} name="appUrl" type="url" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://my-app.example.com" value={form.appUrl} onChange={set("appUrl")} className={cx(INPUT, "flex-1")} />
                 <Button look="quiet" onClick={runCheck} disabled={!form.appUrl.trim() || checkCurrent?.state === "checking"}>
                   {checkCurrent?.state === "checking" ? "Checking" : "Check the install"}
                 </Button>
@@ -228,16 +228,16 @@ export function NewCampaignForm({ net, agent }: { net: Net; agent: AgentInfo | n
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             <Field label="Genuine session" error={showErrors ? errors.session : undefined}>
-              {(id) => <input id={id} inputMode="decimal" value={form.session} onChange={set("session")} className={cx(INPUT, "font-mono")} />}
+              {(id) => <input id={id} inputMode="decimal" autoComplete="off" value={form.session} onChange={set("session")} className={cx(INPUT, "font-mono")} />}
             </Field>
             <Field label="Low bug" error={showErrors ? errors.low : undefined}>
-              {(id) => <input id={id} inputMode="decimal" value={form.low} onChange={set("low")} className={cx(INPUT, "font-mono")} />}
+              {(id) => <input id={id} inputMode="decimal" autoComplete="off" value={form.low} onChange={set("low")} className={cx(INPUT, "font-mono")} />}
             </Field>
             <Field label="Medium bug" error={showErrors ? errors.medium : undefined}>
-              {(id) => <input id={id} inputMode="decimal" value={form.medium} onChange={set("medium")} className={cx(INPUT, "font-mono")} />}
+              {(id) => <input id={id} inputMode="decimal" autoComplete="off" value={form.medium} onChange={set("medium")} className={cx(INPUT, "font-mono")} />}
             </Field>
             <Field label="High bug" error={showErrors ? errors.high : undefined}>
-              {(id) => <input id={id} inputMode="decimal" value={form.high} onChange={set("high")} className={cx(INPUT, "font-mono")} />}
+              {(id) => <input id={id} inputMode="decimal" autoComplete="off" value={form.high} onChange={set("high")} className={cx(INPUT, "font-mono")} />}
             </Field>
           </div>
           <p className="text-[13px] text-dim">
@@ -247,7 +247,7 @@ export function NewCampaignForm({ net, agent }: { net: Net; agent: AgentInfo | n
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Budget" error={showErrors ? errors.budget : undefined} hint={coverage || undefined}>
-              {(id) => <input id={id} inputMode="decimal" value={form.budget} onChange={set("budget")} className={cx(INPUT, "font-mono")} />}
+              {(id) => <input id={id} inputMode="decimal" autoComplete="off" value={form.budget} onChange={set("budget")} className={cx(INPUT, "font-mono")} />}
             </Field>
             <Field label="Runs for" hint="Whatever is left when it ends goes back to your wallet by itself.">
               {(id) => (
@@ -419,10 +419,10 @@ function ManualRegister({
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Escrow campaign number">
-            {(fid) => <input id={fid} inputMode="numeric" value={value.chainCampaignId} onChange={(e) => onChange({ ...value, chainCampaignId: e.target.value.trim() })} className={cx(INPUT, "font-mono")} placeholder="for example 18" />}
+            {(fid) => <input id={fid} name="chainCampaignId" inputMode="numeric" autoComplete="off" value={value.chainCampaignId} onChange={(e) => onChange({ ...value, chainCampaignId: e.target.value.trim() })} className={cx(INPUT, "font-mono")} placeholder="for example 18" />}
           </Field>
           <Field label="Hedera account that funded it">
-            {(fid) => <input id={fid} value={value.developerAccountId} onChange={(e) => onChange({ ...value, developerAccountId: e.target.value })} className={cx(INPUT, "font-mono")} placeholder="0.0.1234567" />}
+            {(fid) => <input id={fid} name="developerAccountId" autoComplete="off" spellCheck={false} value={value.developerAccountId} onChange={(e) => onChange({ ...value, developerAccountId: e.target.value })} className={cx(INPUT, "font-mono")} placeholder="0.0.1234567" />}
           </Field>
         </div>
         <div className="flex flex-wrap items-center gap-3">

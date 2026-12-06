@@ -112,7 +112,10 @@ export function Evidence({
             src={`${apiBase}${report.screenshotUrl}`}
             alt={`The agent's last screen after repeating the steps for "${report.title}"`}
             loading="lazy"
-            className="w-full rounded-lg border border-line bg-bg"
+            // The agent's browser is 1280x720; the size reserves the space so the page does not jump when it loads.
+            width={1280}
+            height={720}
+            className="h-auto w-full rounded-lg border border-line bg-bg"
           />
           <figcaption className="text-[13px] text-dim">The agent&apos;s screen after its last step{ev?.finalUrl ? `, at ${ev.finalUrl}` : ""}.</figcaption>
         </figure>

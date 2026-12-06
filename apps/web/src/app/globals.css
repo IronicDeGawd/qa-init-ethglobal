@@ -31,6 +31,16 @@ body {
   line-height: 1.5;
 }
 
+/* No double-tap zoom delay on things people tap. */
+a,
+button,
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+
 :focus-visible {
   outline: 2px solid var(--color-violet);
   outline-offset: 2px;
