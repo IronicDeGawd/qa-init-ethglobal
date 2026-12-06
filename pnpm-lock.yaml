@@ -131,6 +131,12 @@ importers:
       '@qa-init/hedera':
         specifier: workspace:*
         version: link:../packages/hedera
+      '@qa-init/tachi':
+        specifier: workspace:*
+        version: link:../packages/tachi
+      ethers:
+        specifier: ^6.13.0
+        version: 6.17.0(bufferutil@4.2.0)(utf-8-validate@5.0.10)
 
   examples/demo-shop-tester:
     dependencies:
