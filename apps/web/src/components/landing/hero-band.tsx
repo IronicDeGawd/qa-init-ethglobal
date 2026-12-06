@@ -4,6 +4,7 @@
 import type { CSSProperties } from "react";
 import { NetLink } from "@/components/net";
 import { MONO_LABEL } from "@/components/ui";
+import { Mark } from "@/components/logo";
 
 const COLS = 40;
 const ROWS = 8;
@@ -116,7 +117,7 @@ export function HeroBand() {
         <div className="mt-auto flex items-end justify-between gap-4 pb-6 md:pb-8">
           <p className="flex items-center gap-3">
             <span className="flex items-center gap-2.5 text-[30px] leading-none font-medium tracking-[-0.04em] md:text-[40px]">
-              <i aria-hidden className="block size-[0.42em] bg-violet" />
+              <Mark className="size-[0.95em] shrink-0" tick="#6f83ff" />
               qa-init
             </span>
             <span className={`border border-white/20 bg-ink px-1.5 py-0.5 text-[#c9ccd3] ${MONO_LABEL}`}>on Hedera</span>

@@ -14,6 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://qa-init.lowoniron.dev"),
   title: { default: "qa-init", template: "%s | qa-init" },
   description: "Real testers use your app. An AI agent replays every bug report and pays only for bugs it sees itself.",
 };
