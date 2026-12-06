@@ -15,6 +15,8 @@ export type ReportLike = {
   paidUsdc?: number;
   /** What the campaign's payout table says this report's severity is worth. */
   tableUsdc?: number;
+  /** The report fee really charged to the developer's budget: 0 when none, undefined when unknown. */
+  feeUsdc?: number;
   moneyError?: string;
   /** What the agent recorded while checking; absent when it never ran the check. */
   evidence?: unknown;
@@ -53,6 +55,9 @@ export const amountText = (n: number, decimals = decimalsFor(n)) => toMicro(n).t
 export const usdcText = (n: number) => `${amountText(n)} USDC`;
 const usdc = usdcText;
 
+/** " The 0.05 USDC check fee was charged to your budget." when it was; nothing when it was not or is unknown. */
+const feeClause = (r: ReportLike) => (r.feeUsdc ? ` The ${usdc(r.feeUsdc)} check fee was charged to your budget.` : "");
+
 /** One sentence a first-time developer can act on: what the agent found and what happened to the money. */
 export function plainOutcome(r: ReportLike, live = true): string {
   switch (r.verdict) {
@@ -60,31 +65,58 @@ export function plainOutcome(r: ReportLike, live = true): string {
       return "The agent is repeating the tester's steps in its own browser. This usually takes under a minute.";
     case "REPRODUCED": {
       if (r.moneyError) return "The agent saw the bug, but the payment did not go through. It needs a manual look.";
-      if (!r.paidUsdc) return "The agent saw the bug, but the budget was used up, so the tester was not paid.";
+      if (!r.paidUsdc) return `The agent saw the bug, but the budget was used up, so the tester was not paid.${feeClause(r)}`;
       const capped = r.tableUsdc != null && toMicro(r.paidUsdc) < toMicro(r.tableUsdc);
       return `The agent saw the bug too. The tester was paid ${usdc(r.paidUsdc)} from your budget${
         r.reviewedBy === "developer" ? " after your review" : ""
-      }.${capped ? ` That is less than the ${usdc(r.tableUsdc!)} in your payout table, because the budget was running low.` : ""}`;
+      }.${capped ? ` That is less than the ${usdc(r.tableUsdc!)} in your payout table, because the budget was running low.` : ""}${feeClause(r)}`;
     }
     case "NOT_REPRODUCED":
-      return r.reviewedBy === "developer"
-        ? "You rejected this report. The tester lost 0.10 USDC of their bond."
-        : "The agent repeated the steps and the app worked. The tester lost 0.10 USDC of their bond.";
+      return `${
+        r.reviewedBy === "developer"
+          ? "You rejected this report. The tester lost 0.10 USDC of their bond."
+          : "The agent repeated the steps and the app worked. The tester lost 0.10 USDC of their bond."
+      }${feeClause(r)}`;
     case "INCONCLUSIVE": {
       const notChecked = notCheckedReason(r);
       if (notChecked) return `Not checked: ${notChecked}. No fee was charged and the tester was neither paid nor slashed.`;
       if (r.reviewedBy === "developer") {
         return live
-          ? "Your decision is being applied."
-          : "You sent a decision, but the campaign has ended and it was not applied. The tester was neither paid nor slashed.";
+          ? `Your decision is being applied.${feeClause(r)}`
+          : `You sent a decision, but the campaign has ended and it was not applied. The tester was neither paid nor slashed.${feeClause(r)}`;
       }
-      return live
-        ? "The agent could not tell if this is a bug. Nobody has been charged or paid until you decide."
-        : "The agent could not tell if this is a bug, and the campaign ended before anyone decided. The tester was neither paid nor slashed.";
+      if (!live) {
+        return `The agent could not tell if this is a bug, and the campaign ended before anyone decided. The tester was neither paid nor slashed.${feeClause(r)}`;
+      }
+      return r.feeUsdc
+        ? `The agent could not tell if this is a bug. The tester is not paid or slashed until you decide.${feeClause(r)}`
+        : "The agent could not tell if this is a bug. Nobody has been charged or paid until you decide.";
     }
     case "DUPLICATE":
-      return "A real bug, but another report was paid for it first. Nothing was charged for this one.";
+      return r.feeUsdc
+        ? `A real bug, but another report was paid for it first. The tester was not paid for this one.${feeClause(r)}`
+        : r.feeUsdc === 0
+          ? "A real bug, but another report was paid for it first. Nothing was charged for this one."
+          : "A real bug, but another report was paid for it first. The tester was not paid for this one.";
   }
+}
+
+/** True when a rejected report really cost the tester part of their bond (not when it was withdrawn or the slash failed). */
+export function bondTaken(r: Pick<ReportLike, "verdict" | "reason" | "moneyError">): boolean {
+  return r.verdict === "NOT_REPRODUCED" && !/nothing to slash/i.test(r.reason ?? "") && !/(^|;\s*)slash:/i.test(r.moneyError ?? "");
+}
+
+/** Every money movement for one report, in short sentences, for the foot of its evidence. */
+export function moneySummary(r: ReportLike): string {
+  const parts: string[] = [];
+  if (r.paidUsdc) parts.push(`Paid ${usdc(r.paidUsdc)} to the tester.`);
+  if (r.verdict === "NOT_REPRODUCED") {
+    if (bondTaken(r)) parts.push("Took 0.10 USDC of the tester's bond.");
+    else if (/nothing to slash/i.test(r.reason ?? "")) parts.push("Nothing was taken from the tester's bond: it had already been withdrawn.");
+  }
+  if (r.feeUsdc) parts.push(`Charged the ${usdc(r.feeUsdc)} check fee to your budget.`);
+  else if (r.feeUsdc === 0 && r.verdict !== "PENDING") parts.push("No check fee was charged.");
+  return parts.length ? parts.join(" ") : "No money has moved for this report.";
 }
 
 /**

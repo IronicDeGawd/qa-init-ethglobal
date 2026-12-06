@@ -107,6 +107,28 @@ export function reportPaidUsdc(c: Pick<Campaign, "payouts">, r: Pick<Report, "ve
   return cappedPaidUsdc(r.reason) ?? reportTableUsdc(c, r);
 }
 
+/**
+ * The report fee really charged for a report. The API's `feeChargedUsdc` when it has one. For older reports: the agent
+ * charges the fee once its replay has run, whatever the verdict, so it was charged unless the reason says "No fee
+ * charged", the money error says the report fee failed, or there is no evidence (the replay never ran).
+ */
+export function reportFeeUsdc(
+  r: Pick<Report, "verdict" | "reason" | "moneyError" | "evidence" | "feeChargedUsdc">,
+  feeUsdc: number = DEFAULT_FEES.reportFeeUsdc,
+): number {
+  if (typeof r.feeChargedUsdc === "number" && Number.isFinite(r.feeChargedUsdc)) return Math.max(r.feeChargedUsdc, 0);
+  if (r.verdict === "PENDING" || !r.evidence) return 0;
+  if (/no fee charged/i.test(r.reason ?? "") || /report fee/i.test(r.moneyError ?? "")) return 0;
+  return feeUsdc;
+}
+
+/** A report with its money worked out once: what the tester was paid, what the table said, what fee was charged. */
+export type ReadReport = Report & { paidUsdc: number; tableUsdc: number; feeUsdc: number };
+
+export function readReport(c: Pick<Campaign, "payouts">, r: Report, fees: Pick<AgentInfo["fees"], "reportFeeUsdc"> = DEFAULT_FEES): ReadReport {
+  return { ...r, paidUsdc: reportPaidUsdc(c, r), tableUsdc: reportTableUsdc(c, r), feeUsdc: reportFeeUsdc(r, fees.reportFeeUsdc) };
+}
+
 export function sessionPaidUsdc(c: Pick<Campaign, "payouts">, s: Pick<Session, "verdict" | "payoutTx">): number {
   return s.verdict === "ACCEPTED" && s.payoutTx ? c.payouts.session : 0;
 }

@@ -28,6 +28,8 @@ import {
   paidToTesters,
   reportPaidUsdc,
   reportTableUsdc,
+  reportFeeUsdc,
+  readReport,
   cappedPaidUsdc,
   reviewErrorText,
   sessionLength,
@@ -82,6 +84,21 @@ test("reportPaidUsdc uses what was really paid: the API field, else the budget-l
   assert.equal(reportTableUsdc(campaign, capped), 3);
   assert.equal(reportTableUsdc(campaign, report({ verdict: "NOT_REPRODUCED", severity: "high" })), 0);
   assert.equal(paidToTesters(campaign, [capped], []), 0.863636);
+});
+
+test("reportFeeUsdc: charged once the replay ran, whatever the verdict, unless the agent says otherwise", () => {
+  const ev = { evidence: { runLog: ["ok"] } };
+  assert.equal(reportFeeUsdc(report({ verdict: "DUPLICATE", ...ev })), 0.05);
+  assert.equal(reportFeeUsdc(report({ verdict: "INCONCLUSIVE", ...ev }), 0.07), 0.07);
+  assert.equal(reportFeeUsdc(report({ verdict: "DUPLICATE", ...ev, feeChargedUsdc: 0 })), 0);
+  assert.equal(reportFeeUsdc(report({ verdict: "DUPLICATE", feeChargedUsdc: 0.05 })), 0.05);
+  assert.equal(reportFeeUsdc(report({ verdict: "PENDING", ...ev })), 0);
+  assert.equal(reportFeeUsdc(report({ verdict: "INCONCLUSIVE", reason: "Not verified: campaign budget is used up. No fee charged." })), 0);
+  assert.equal(reportFeeUsdc(report({ verdict: "REPRODUCED", ...ev, moneyError: "report fee: CONTRACT_REVERT_EXECUTED" })), 0);
+  // A developer decision replaces the reason; a report the agent never replayed has no evidence and was never charged.
+  assert.equal(reportFeeUsdc(report({ verdict: "REPRODUCED", reason: "Developer review: REPRODUCED", reviewedBy: "developer" })), 0);
+  const read = readReport(campaign, report({ verdict: "REPRODUCED", severity: "high", payoutTx: "x", ...ev }));
+  assert.deepEqual([read.paidUsdc, read.tableUsdc, read.feeUsdc], [3, 3, 0.05]);
 });
 
 test("isLive goes by the end time because the API keeps FUNDED until the refund runs", () => {

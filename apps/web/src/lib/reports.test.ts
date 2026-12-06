@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   amountText,
+  bondTaken,
   decimalsFor,
+  moneySummary,
   groupReports,
   notCheckedReason,
   plainOutcome,
@@ -63,6 +65,42 @@ test("notCheckedReason and reportLabel say why nobody can decide", () => {
   assert.match(plainOutcome(r({ verdict: "INCONCLUSIVE", evidence: {}, reviewedBy: "developer" }), false), /was not applied/);
 });
 
+test("plainOutcome says the check fee was charged when it was (demo campaign c_78496c865e0b2ac3)", () => {
+  assert.equal(
+    plainOutcome(r({ verdict: "DUPLICATE", feeUsdc: 0.05 })),
+    "A real bug, but another report was paid for it first. The tester was not paid for this one. The 0.05 USDC check fee was charged to your budget.",
+  );
+  assert.match(plainOutcome(r({ verdict: "DUPLICATE", feeUsdc: 0 })), /Nothing was charged/);
+  assert.match(plainOutcome(r({ verdict: "NOT_REPRODUCED", feeUsdc: 0.05 })), /check fee was charged/);
+  const waiting = plainOutcome(r({ verdict: "INCONCLUSIVE", evidence: {}, feeUsdc: 0.05 }));
+  assert.match(waiting, /not paid or slashed until you decide\. The 0\.05 USDC check fee was charged/);
+  assert.doesNotMatch(waiting, /Nobody has been charged/);
+  assert.match(plainOutcome(r({ verdict: "REPRODUCED", paidUsdc: 3, tableUsdc: 3, feeUsdc: 0.05 })), /paid 3\.00 USDC from your budget\. The 0\.05 USDC check fee/);
+});
+
+test("moneySummary lists every money movement of a report", () => {
+  assert.equal(moneySummary(r({ verdict: "DUPLICATE", feeUsdc: 0.05 })), "Charged the 0.05 USDC check fee to your budget.");
+  assert.equal(
+    moneySummary(r({ verdict: "REPRODUCED", paidUsdc: 0.863636, feeUsdc: 0.05 })),
+    "Paid 0.863636 USDC to the tester. Charged the 0.05 USDC check fee to your budget.",
+  );
+  assert.equal(moneySummary(r({ verdict: "NOT_REPRODUCED", feeUsdc: 0.05 })), "Took 0.10 USDC of the tester's bond. Charged the 0.05 USDC check fee to your budget.");
+  assert.match(
+    moneySummary(r({ verdict: "NOT_REPRODUCED", reason: "x (bond was withdrawn before the verdict: nothing to slash, tester blocked)" })),
+    /^Nothing was taken from the tester's bond/,
+  );
+  assert.equal(moneySummary(r({ verdict: "INCONCLUSIVE", feeUsdc: 0 })), "No check fee was charged.");
+  assert.equal(moneySummary(r({ verdict: "PENDING", feeUsdc: 0 })), "No money has moved for this report.");
+});
+
+test("bondTaken is false when the bond was withdrawn or the slash failed", () => {
+  assert.equal(bondTaken(r({ verdict: "NOT_REPRODUCED" })), true);
+  assert.equal(bondTaken(r({ verdict: "NOT_REPRODUCED", reason: "(nothing to slash, tester blocked)" })), false);
+  assert.equal(bondTaken(r({ verdict: "NOT_REPRODUCED", moneyError: "report fee: x; slash: reverted" })), false);
+  assert.equal(bondTaken(r({ verdict: "NOT_REPRODUCED", moneyError: "report fee: x" })), true);
+  assert.equal(bondTaken(r({ verdict: "DUPLICATE" })), false);
+});
+
 test("groupReports handles an empty list", () => {
   assert.deepEqual(groupReports([]), { needsYou: [], inProgress: [], settled: [] });
 });
@@ -84,7 +122,8 @@ test("plainOutcome separates the agent's rejection from the developer's", () => 
 
 test("plainOutcome tells the developer nothing moves while a report is inconclusive", () => {
   assert.match(plainOutcome(r({ verdict: "INCONCLUSIVE", evidence: {} })), /Nobody has been charged or paid/);
-  assert.match(plainOutcome(r({ verdict: "DUPLICATE" })), /Nothing was charged/);
+  assert.match(plainOutcome(r({ verdict: "DUPLICATE", feeUsdc: 0 })), /Nothing was charged/);
+  assert.doesNotMatch(plainOutcome(r({ verdict: "DUPLICATE" })), /charged/);
   assert.match(plainOutcome(r({ verdict: "PENDING" })), /under a minute/);
 });
 

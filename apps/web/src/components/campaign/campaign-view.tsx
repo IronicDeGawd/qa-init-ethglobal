@@ -11,17 +11,16 @@ import {
   durationText,
   isLive,
   paidToTesters,
-  reportPaidUsdc,
-  reportTableUsdc,
+  readReport,
   sessionLength,
   sessionOutcome,
   sessionPaidUsdc,
   statusSentence,
   type CampaignBundle,
-  type Report,
+  type ReadReport,
 } from "@/lib/developer-api";
 import { withNet, type Net } from "@/lib/network";
-import { groupReports, plainOutcome, reportLabel, splitBudget, usdcText, type Tone } from "@/lib/reports";
+import { bondTaken, groupReports, plainOutcome, reportLabel, splitBudget, usdcText, type Tone } from "@/lib/reports";
 import { BudgetSplit } from "./budget-split";
 import { Evidence } from "./evidence";
 import { HowItWorks } from "./how-it-works";
@@ -60,10 +59,12 @@ export function CampaignView({
   // Dates are formatted with the browser's locale, so only once mounted (clientNow); logic may use the server time.
   const clientNow = useNow();
   const now = clientNow ?? renderedAt ?? null;
-  const { reports, sessions, agent } = bundle;
+  const { sessions, agent } = bundle;
   const campaign =
     endsInMinutes != null && now != null ? { ...bundle.campaign, endsAt: new Date(now + endsInMinutes * 60_000).toISOString() } : bundle.campaign;
   const fees = agent?.fees ?? DEFAULT_FEES;
+  // Each report's money (paid, payout table, check fee) is worked out once and read everywhere below.
+  const reports = bundle.reports.map((r) => readReport(campaign, r, fees));
   // Before the clock is known, assume a funded campaign is live (the server render uses its own time).
   const live = now == null ? campaign.status === "FUNDED" : isLive(campaign, now);
   const groups = groupReports(reports, live);
@@ -91,7 +92,7 @@ export function CampaignView({
     }
   };
 
-  const split =splitBudget(campaign.budgetUsdc, campaign.spentUsdc, paidToTesters(campaign, reports, sessions));
+  const split = splitBudget(campaign.budgetUsdc, campaign.spentUsdc, paidToTesters(campaign, reports, sessions));
   const feeNote = `Fees: the agent charges ${fees.reportFeeUsdc.toFixed(2)} USDC for each report it checks, plus ${Math.round(
     fees.payoutFeeRate * 100,
   )}% on top of each payment to a tester. Both come out of this budget.`;
@@ -149,7 +150,8 @@ export function CampaignView({
 
       <section aria-labelledby="needs-h" className="flex flex-col gap-3">
         <SectionHead id="needs-h" title="Needs you" count={groups.needsYou.length}>
-          Reports the agent could not decide. Nobody is paid or charged until you choose.
+          Reports the agent checked but could not decide. The tester is not paid or slashed until you choose; the check fee, if any, was
+          already charged when the agent checked the report.
         </SectionHead>
         {groups.needsYou.length ? (
           <>
@@ -194,13 +196,13 @@ export function CampaignView({
           <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
             <div className="flex flex-col gap-4">
               {groups.needsYou.length ? (
-                <ReportGroup title="Needs you" reports={groups.needsYou} campaign={bundle.campaign} live={live} selectedId={selectedId} onSelect={showReport} />
+                <ReportGroup title="Needs you" reports={groups.needsYou} live={live} selectedId={selectedId} onSelect={showReport} />
               ) : null}
               <ReportGroup
                 title="Being checked"
                 empty="Nothing is being checked right now."
                 reports={groups.inProgress}
-                campaign={bundle.campaign} live={live}
+                live={live}
                 selectedId={selectedId}
                 onSelect={showReport}
               />
@@ -208,7 +210,7 @@ export function CampaignView({
                 title="Done"
                 empty="No finished reports yet."
                 reports={groups.settled}
-                campaign={bundle.campaign} live={live}
+                live={live}
                 selectedId={selectedId}
                 onSelect={showReport}
               />
@@ -219,8 +221,6 @@ export function CampaignView({
                   report={selected}
                   net={proofNet ?? net}
                   apiBase={apiBase}
-                  paidUsdc={reportPaidUsdc(campaign, selected)}
-                  tableUsdc={reportTableUsdc(campaign, selected)}
                   live={live}
                   verdictsTopicId={agent?.verdictsTopicId}
                   duplicateTitle={reports.find((r) => r.id === selected.duplicateOf)?.title}
@@ -308,15 +308,13 @@ function ReportGroup({
   title,
   empty,
   reports,
-  campaign,
   live,
   selectedId,
   onSelect,
 }: {
   title: string;
   empty?: string;
-  reports: Report[];
-  campaign: CampaignBundle["campaign"];
+  reports: ReadReport[];
   live: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -326,8 +324,7 @@ function ReportGroup({
       {reports.length ? (
         <ul>
           {reports.map((r) => {
-            const paid = reportPaidUsdc(campaign, r);
-            const tableUsdc = reportTableUsdc(campaign, r);
+            const paid = r.paidUsdc;
             const on = r.id === selectedId;
             const tag = reportLabel(r, live);
             return (
@@ -342,13 +339,13 @@ function ReportGroup({
                   )}
                 >
                   <span className="font-medium">{r.title}</span>
-                  <span className={cx("font-mono text-[13px]", paid ? "text-ok" : r.verdict === "NOT_REPRODUCED" ? "text-no" : "text-mute")}>
-                    {paid ? `+${usdcText(paid)}` : r.verdict === "NOT_REPRODUCED" ? "bond -0.10" : ""}
+                  <span className={cx("font-mono text-[13px]", paid ? "text-ok" : bondTaken(r) ? "text-no" : "text-mute")}>
+                    {paid ? `+${usdcText(paid)}` : bondTaken(r) ? "bond -0.10" : ""}
                   </span>
                   <span className="col-span-2">
                     <VerdictTag verdict={r.verdict} severity={r.verdict === "REPRODUCED" ? r.severity : undefined} label={tag.label} tone={tag.tone} />
                   </span>
-                  <span className="col-span-2 text-[13px] text-mute">{plainOutcome({ ...r, paidUsdc: paid, tableUsdc }, live)}</span>
+                  <span className="col-span-2 text-[13px] text-mute">{plainOutcome(r, live)}</span>
                 </button>
               </li>
             );

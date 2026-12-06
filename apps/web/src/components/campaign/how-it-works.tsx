@@ -40,7 +40,7 @@ export function HowItWorks({
           Your budget sits in an <b className="font-medium text-text">escrow</b>: a program on the Hedera network that holds the money and only
           lets the agent pay for verified work. A reproduced bug pays the tester; a report that is not reproduced costs the tester{" "}
           {fees.slashUsdc.toFixed(2)} USDC of their bond (a <b className="font-medium text-text">slash</b>). The agent earns{" "}
-          {fees.reportFeeUsdc.toFixed(2)} USDC per checked report and {Math.round(fees.payoutFeeRate * 100)}% on top of each payment. When the
+          {fees.reportFeeUsdc.toFixed(2)} USDC per checked report, whatever the verdict, and {Math.round(fees.payoutFeeRate * 100)}% on top of each payment. When the
           campaign ends, what is left goes back to you by itself. Every verdict is written to a public log anyone can check on HashScan.
         </>
       ),

@@ -1,9 +1,9 @@
 // What the agent saw when it checked one report: the two step traces side by side, its screenshot, errors and money.
 import type { ReactNode } from "react";
-import { HashScanLink, Mono, VerdictTag } from "@/components/ui";
-import { hashscanTxId, pairSteps, type Report } from "@/lib/developer-api";
+import { HashScanLink, VerdictTag } from "@/components/ui";
+import { hashscanTxId, pairSteps, type ReadReport } from "@/lib/developer-api";
 import type { Net } from "@/lib/network";
-import { plainOutcome, reportLabel, usdcText } from "@/lib/reports";
+import { moneySummary, plainOutcome, reportLabel } from "@/lib/reports";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
@@ -11,18 +11,14 @@ export function Evidence({
   report,
   net,
   apiBase,
-  paidUsdc,
-  tableUsdc,
   live,
   verdictsTopicId,
   duplicateTitle,
   onShowReport,
 }: {
-  report: Report;
+  report: ReadReport;
   net: Net;
   apiBase: string | null;
-  paidUsdc: number;
-  tableUsdc: number;
   live: boolean;
   verdictsTopicId?: string;
   duplicateTitle?: string;
@@ -51,7 +47,7 @@ export function Evidence({
           />
           {report.reviewedBy === "developer" ? <span className="text-[13px] text-dim">decided by you</span> : null}
         </div>
-        <p className="text-sm text-mute">{plainOutcome({ ...report, paidUsdc, tableUsdc }, live)}</p>
+        <p className="text-sm text-mute">{plainOutcome(report, live)}</p>
       </header>
 
       <section className="grid gap-3 sm:grid-cols-2">
@@ -147,18 +143,9 @@ export function Evidence({
       ) : null}
 
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-sm">
-        <span className="text-mute">
-          {paidUsdc > 0 ? (
-            <>
-              Paid <Mono>{usdcText(paidUsdc)}</Mono> to the tester.
-            </>
-          ) : report.verdict === "NOT_REPRODUCED" ? (
-            "The tester was not paid and lost 0.10 USDC of their bond."
-          ) : report.moneyError ? (
-            <span className="text-wait">Payment failed: {report.moneyError}</span>
-          ) : (
-            "No money has moved for this report."
-          )}
+        <span className="flex flex-col gap-1 text-mute">
+          <span>{moneySummary(report)}</span>
+          {report.moneyError ? <span className="text-wait">A money step failed and needs a manual look: {report.moneyError}</span> : null}
         </span>
         <span className="flex flex-wrap gap-x-4 gap-y-1">
           {report.payoutTx ? (
