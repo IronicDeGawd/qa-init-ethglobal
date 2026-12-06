@@ -64,10 +64,10 @@ export function CampaignView({
   const campaign =
     endsInMinutes != null && now != null ? { ...bundle.campaign, endsAt: new Date(now + endsInMinutes * 60_000).toISOString() } : bundle.campaign;
   const fees = agent?.fees ?? DEFAULT_FEES;
-  // Each report's money (paid, payout table, check fee) is worked out once and read everywhere below.
-  const reports = bundle.reports.map((r) => readReport(campaign, r, fees));
   // Before the clock is known, assume a funded campaign is live (the server render uses its own time).
   const live = now == null ? campaign.status === "FUNDED" : isLive(campaign, now);
+  // Each report's money (paid, payout table, check fee) and whether a pending check is stuck, worked out once.
+  const reports = bundle.reports.map((r) => readReport(campaign, r, fees, { live, now: sample ? null : now, sessions }));
   const groups = groupReports(reports, live);
   const [devKey, saveDevKey] = useDevKey(campaign.id);
   const [selectedId, setSelectedId] = useState<string | null>(

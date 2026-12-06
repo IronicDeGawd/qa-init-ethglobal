@@ -101,6 +101,16 @@ test("bondTaken is false when the bond was withdrawn or the slash failed", () =>
   assert.equal(bondTaken(r({ verdict: "DUPLICATE" })), false);
 });
 
+test("a stuck pending report is done, labelled not finished, and says the agent did not finish", () => {
+  const stuck = r({ id: "s", verdict: "PENDING", stuck: true });
+  const g = groupReports([stuck, r({ id: "p", verdict: "PENDING" })]);
+  assert.deepEqual(g.inProgress.map((x) => x.id), ["p"]);
+  assert.deepEqual(g.settled.map((x) => x.id), ["s"]);
+  assert.deepEqual(reportLabel(stuck), { label: "Not finished", tone: "mute" });
+  assert.match(plainOutcome(stuck), /^The agent did not finish checking this report/);
+  assert.doesNotMatch(plainOutcome(stuck), /under a minute/);
+});
+
 test("groupReports handles an empty list", () => {
   assert.deepEqual(groupReports([]), { needsYou: [], inProgress: [], settled: [] });
 });

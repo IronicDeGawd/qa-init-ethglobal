@@ -122,11 +122,40 @@ export function reportFeeUsdc(
   return feeUsdc;
 }
 
-/** A report with its money worked out once: what the tester was paid, what the table said, what fee was charged. */
-export type ReadReport = Report & { paidUsdc: number; tableUsdc: number; feeUsdc: number };
+/** The agent checks a report in about a minute; one still unchecked after this long is not going to finish. */
+export const STUCK_AFTER_MS = 15 * 60_000;
 
-export function readReport(c: Pick<Campaign, "payouts">, r: Report, fees: Pick<AgentInfo["fees"], "reportFeeUsdc"> = DEFAULT_FEES): ReadReport {
-  return { ...r, paidUsdc: reportPaidUsdc(c, r), tableUsdc: reportTableUsdc(c, r), feeUsdc: reportFeeUsdc(r, fees.reportFeeUsdc) };
+/**
+ * True when a report still "being checked" will never get a verdict: its campaign has ended, or it is older than
+ * STUCK_AFTER_MS. The age comes from `createdAt` when the API sends it, else from the end of the report's session (a
+ * report is sent during its session, so it is at least that old). Without either, only the campaign's end counts.
+ */
+export function isStuck(r: Pick<Report, "verdict" | "createdAt">, live: boolean, now: number | null, sessionEndedAt?: string): boolean {
+  if (r.verdict !== "PENDING") return false;
+  if (!live) return true;
+  const since = Date.parse(r.createdAt ?? sessionEndedAt ?? "");
+  return now != null && Number.isFinite(since) && now - since > STUCK_AFTER_MS;
+}
+
+export type ReportContext = { live: boolean; now: number | null; sessions?: readonly Pick<Session, "id" | "endedAt">[] };
+
+/** A report with its money worked out once (paid, payout table, check fee) and whether a pending check is stuck. */
+export type ReadReport = Report & { paidUsdc: number; tableUsdc: number; feeUsdc: number; stuck: boolean };
+
+export function readReport(
+  c: Pick<Campaign, "payouts">,
+  r: Report,
+  fees: Pick<AgentInfo["fees"], "reportFeeUsdc"> = DEFAULT_FEES,
+  ctx: ReportContext = { live: true, now: null },
+): ReadReport {
+  const sessionEnd = ctx.sessions?.find((s) => s.id === r.sessionId)?.endedAt;
+  return {
+    ...r,
+    paidUsdc: reportPaidUsdc(c, r),
+    tableUsdc: reportTableUsdc(c, r),
+    feeUsdc: reportFeeUsdc(r, fees.reportFeeUsdc),
+    stuck: isStuck(r, ctx.live, ctx.now, sessionEnd),
+  };
 }
 
 export function sessionPaidUsdc(c: Pick<Campaign, "payouts">, s: Pick<Session, "verdict" | "payoutTx">): number {

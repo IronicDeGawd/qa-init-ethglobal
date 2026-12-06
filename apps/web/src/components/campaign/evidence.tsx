@@ -72,7 +72,7 @@ export function Evidence({
         </p>
       ) : null}
 
-      {report.verdict === "PENDING" && !ev ? (
+      {report.verdict === "PENDING" && !ev && !report.stuck ? (
         <p className="rounded-lg border border-dashed border-line px-4 py-6 text-center text-sm text-mute">
           The agent is repeating the tester&apos;s steps right now. The steps, a screenshot and any errors appear here when it finishes.
         </p>

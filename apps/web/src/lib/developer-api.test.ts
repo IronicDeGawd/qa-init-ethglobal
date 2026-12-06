@@ -24,6 +24,8 @@ import {
   durationText,
   hashscanTxId,
   isLive,
+  isStuck,
+  STUCK_AFTER_MS,
   pairSteps,
   paidToTesters,
   reportPaidUsdc,
@@ -99,6 +101,24 @@ test("reportFeeUsdc: charged once the replay ran, whatever the verdict, unless t
   assert.equal(reportFeeUsdc(report({ verdict: "REPRODUCED", reason: "Developer review: REPRODUCED", reviewedBy: "developer" })), 0);
   const read = readReport(campaign, report({ verdict: "REPRODUCED", severity: "high", payoutTx: "x", ...ev }));
   assert.deepEqual([read.paidUsdc, read.tableUsdc, read.feeUsdc], [3, 3, 0.05]);
+});
+
+test("isStuck: a pending check on an ended campaign, or older than 15 minutes, will not finish", () => {
+  const pending = report({ verdict: "PENDING" });
+  assert.equal(isStuck(pending, false, NOW_LIVE), true);
+  assert.equal(isStuck(pending, true, NOW_LIVE), false);
+  assert.equal(isStuck(pending, true, null), false);
+  assert.equal(isStuck({ ...pending, createdAt: "2026-12-05T14:44:00Z" }, true, NOW_LIVE), true);
+  assert.equal(isStuck({ ...pending, createdAt: "2026-12-05T14:50:00Z" }, true, NOW_LIVE), false);
+  assert.equal(isStuck(pending, true, NOW_LIVE, "2026-12-05T14:40:00Z"), true);
+  assert.equal(isStuck(pending, true, NOW_LIVE, "2026-12-05T14:59:00Z"), false);
+  assert.equal(isStuck(report({ verdict: "REPRODUCED" }), false, NOW_LIVE), false);
+  assert.equal(STUCK_AFTER_MS, 15 * 60_000);
+  const sessions = [session({ id: "s", endedAt: "2026-12-05T14:00:00Z" })];
+  assert.equal(readReport(campaign, pending, undefined, { live: true, now: NOW_LIVE, sessions }).stuck, true);
+  assert.equal(readReport(campaign, pending).stuck, false);
+  const stuck = readReport(campaign, pending, undefined, { live: false, now: NOW_LIVE });
+  assert.equal(statusSentence(campaign, [stuck], NOW_LIVE), "Your campaign is live. 1 report so far, nothing needs you.");
 });
 
 test("isLive goes by the end time because the API keeps FUNDED until the refund runs", () => {

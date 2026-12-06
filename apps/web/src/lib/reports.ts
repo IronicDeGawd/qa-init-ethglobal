@@ -20,6 +20,8 @@ export type ReportLike = {
   moneyError?: string;
   /** What the agent recorded while checking; absent when it never ran the check. */
   evidence?: unknown;
+  /** A pending report the agent is never going to finish (campaign ended, or far too old). */
+  stuck?: boolean;
 };
 
 export type Tone = "ok" | "no" | "wait" | "info" | "mute";
@@ -62,7 +64,9 @@ const feeClause = (r: ReportLike) => (r.feeUsdc ? ` The ${usdc(r.feeUsdc)} check
 export function plainOutcome(r: ReportLike, live = true): string {
   switch (r.verdict) {
     case "PENDING":
-      return "The agent is repeating the tester's steps in its own browser. This usually takes under a minute.";
+      return r.stuck
+        ? "The agent did not finish checking this report, so it has no verdict and the tester was not paid."
+        : "The agent is repeating the tester's steps in its own browser. This usually takes under a minute.";
     case "REPRODUCED": {
       if (r.moneyError) return "The agent saw the bug, but the payment did not go through. It needs a manual look.";
       if (!r.paidUsdc) return `The agent saw the bug, but the budget was used up, so the tester was not paid.${feeClause(r)}`;
@@ -136,8 +140,9 @@ export function notCheckedReason(r: Pick<ReportLike, "verdict" | "reason" | "rev
   return null;
 }
 
-/** The short label next to a report. Differs from the verdict only for undecided reports nobody can act on any more. */
+/** The short label next to a report. Differs from the verdict only for reports nobody can act on or finish any more. */
 export function reportLabel(r: ReportLike, live = true): { label: string; tone: Tone } {
+  if (r.verdict === "PENDING" && r.stuck) return { label: "Not finished", tone: "mute" };
   if (r.verdict === "INCONCLUSIVE") {
     if (notCheckedReason(r)) return { label: "Not checked", tone: "mute" };
     if (!live) return { label: r.reviewedBy === "developer" ? "Decision not applied" : "Not decided", tone: "mute" };
@@ -159,7 +164,7 @@ export function groupReports<T extends ReportLike>(reports: readonly T[], live =
       if (r.reviewedBy === "developer") (live ? groups.inProgress : groups.settled).push(r);
       else if (live && !notCheckedReason(r)) groups.needsYou.push(r);
       else groups.settled.push(r);
-    } else if (r.verdict === "PENDING") groups.inProgress.push(r);
+    } else if (r.verdict === "PENDING" && !r.stuck) groups.inProgress.push(r);
     else groups.settled.push(r);
   }
   return groups;
