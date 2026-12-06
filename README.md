@@ -17,6 +17,29 @@ Built for **ETHGlobal Agentic Markets (December 2026)**, Hedera's **Most Profita
 | APIs | `https://qa-init.lowoniron.dev/testnet` and `/mainnet` |
 | Contracts, topics, accounts | [`docs/deployments.md`](docs/deployments.md) |
 
+## Prize rules, checked
+
+Hedera's **Most Profitable Agent** track. Each row links to something you can open and verify.
+
+| Rule | Status | Proof |
+| --- | --- | --- |
+| The agent has its own Hedera account | Met | Testnet [`0.0.11727648`](https://hashscan.io/testnet/account/0.0.11727648), mainnet [`0.0.10978013`](https://hashscan.io/mainnet/account/0.0.10978013) |
+| It earns: at least one payment received for work done | Met | A report fee and a 10% payout fee are taken by the escrow call the agent makes after verifying a bug: [mainnet payout](https://hashscan.io/mainnet/transaction/0.0.10978013@1796473966.901537387). Every fee is a row in the [books](https://qa-init.lowoniron.dev/books) |
+| It pays for at least one of its own inputs | Met on testnet | Over x402 from its own account: a second opinion bought from another team's model ([tx](https://hashscan.io/testnet/transaction/0.0.7162784@1796533200.694614596)) and its own Claude calls ([tx](https://hashscan.io/testnet/transaction/0.0.7162784@1796532651.041024806)). Switched on for the mainnet agent; no mainnet purchase has happened yet |
+| A revenue and cost ledger, viewable on HashScan | Met | Ledger topic: [testnet](https://hashscan.io/testnet/topic/0.0.11741689), [mainnet](https://hashscan.io/mainnet/topic/0.0.10978022). Verdict topic: [testnet](https://hashscan.io/testnet/topic/0.0.11741688), [mainnet](https://hashscan.io/mainnet/topic/0.0.10978021). Read as a statement on the [books page](https://qa-init.lowoniron.dev/books) |
+| Revenue from counterparties other than the builder | Not yet | Every paying campaign so far was funded by the team, on both networks. The site and the tester package are public for an outside developer to fund one |
+| Public repo with setup, architecture and the economic model | Met | This README: [Run it](#run-it), [How it works](#how-it-works), [Economic model](#economic-model); [`docs/architecture.md`](docs/architecture.md) |
+| Demo video showing the agent earning and spending | With the submission | Linked on the ETHGlobal project page |
+
+Extra-credit items:
+
+| Item | Status | Proof |
+| --- | --- | --- |
+| Mainnet | Done, by our own choice (the rules do not require it) | Escrow [`0.0.10978020`](https://hashscan.io/mainnet/contract/0.0.10978020); a first campaign ran its whole life there: funded, a real bug paid, a fake report slashed, leftover refunded by the contract's own scheduled call. Details in [`docs/deployments.md`](docs/deployments.md) |
+| Ledger on HCS | Done | Topics above |
+| On-chain identity (HCS-14) | Done | Agent profile topic: [testnet](https://hashscan.io/testnet/topic/0.0.11742152), [mainnet](https://hashscan.io/mainnet/topic/0.0.10978023) |
+| Earning from other teams' agents | No | Not built |
+
 ## Also on Bitcoin (Tachi Signet)
 
 On the testnet stack a campaign can settle on a second **rail**: Tachi, an EVM on Bitcoin Signet, with gas paid
