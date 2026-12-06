@@ -108,7 +108,9 @@ function CampaignRow({ c, net, live }: { c: Row; net: Net; live: boolean }) {
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="truncate font-medium">{appHost(c.appUrl)}</span>
           <span className="text-[13px] text-mute">
-            <span className={live ? "text-ok" : "text-mute"}>{live ? "Running" : "Ended"}</span>, <EndsAt iso={c.endsAt} />
+            <span className={live ? "text-ok" : "text-mute"}>{live ? "Running" : "Ended"}</span>
+            {live ? ", " : " "}
+            <EndsAt iso={c.endsAt} bareEnded />
           </span>
         </span>
         <span className="flex flex-col gap-1.5">

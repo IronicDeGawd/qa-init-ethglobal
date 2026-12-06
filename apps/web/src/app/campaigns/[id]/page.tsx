@@ -1,11 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ButtonLink } from "@/components/ui";
+import { notFound } from "next/navigation";
 import { CampaignView } from "@/components/campaign/campaign-view";
 import { Loading, Problem } from "@/components/campaign/page-states";
 import { loadCampaign, type CampaignBundle } from "@/lib/developer-api";
-import { apiBase, otherNet, parseNet, withNet } from "@/lib/network";
+import { apiBase, parseNet } from "@/lib/network";
 
 export const metadata: Metadata = { title: "Campaign" };
 
@@ -20,7 +19,6 @@ export default function CampaignPage({ params, searchParams }: PageProps<"/campa
 async function Campaign({ params, searchParams }: Pick<PageProps<"/campaigns/[id]">, "params" | "searchParams">) {
   const { id } = await params;
   const net = parseNet((await searchParams).net);
-  const other = otherNet(net);
 
   let bundle: CampaignBundle | null;
   try {
@@ -33,21 +31,8 @@ async function Campaign({ params, searchParams }: Pick<PageProps<"/campaigns/[id
       </Problem>
     );
   }
-  if (!bundle) {
-    return (
-      <Problem
-        title={`There is no campaign with this id on ${net}.`}
-        net={net}
-        action={<ButtonLink href={withNet(`/campaigns/${encodeURIComponent(id)}`, other)}>Look on {other}</ButtonLink>}
-      >
-        Campaigns live on one network. If you created it on {other}, switch the network at the top. Want to see what a campaign page
-        looks like? Open the{" "}
-        <Link className="text-violet underline-offset-2 hover:underline" href={withNet("/campaigns/sample", net)}>
-          sample campaign
-        </Link>
-        .
-      </Problem>
-    );
-  }
+  // The not-found UI (./not-found.tsx) explains it. With Cache Components the shell has already started a 200 response,
+  // so Next keeps that status and marks the page noindex (docs: file-conventions/loading.md, "Status codes").
+  if (!bundle) notFound();
   return <CampaignView bundle={bundle} net={net} apiBase={apiBase(net)} renderedAt={Date.now()} />;
 }
