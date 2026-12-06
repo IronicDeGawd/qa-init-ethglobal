@@ -9,6 +9,7 @@ import { serve } from '@hono/node-server';
 import { q, one, newId, sha256, enqueue, migrate } from '@qa-init/db';
 import { deployment, onchainCampaign, hasBond, evmOf, NETWORK, HASHSCAN } from '@qa-init/hedera';
 import { assertPublicUrl } from '@qa-init/netguard';
+import { reviewRefusal, chainRefusal, REVIEW_ERRORS } from './rules.mjs';
 
 const app = new Hono();
 app.use('*', cors({ origin: (o) => o || '*', allowHeaders: ['content-type', 'authorization', 'x-dev-token'], credentials: false }));
@@ -218,16 +219,26 @@ app.get('/api/reports/:id/screenshot', async (c) => {
   if (!r?.screenshot) return err(c, 404, 'no screenshot');
   return c.body(Buffer.from(r.screenshot, 'base64'), 200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' });
 });
-// INCONCLUSIVE reports wait for the developer: pay (with a severity) or reject (slashes the bond).
+// INCONCLUSIVE reports the agent checked wait for the developer: pay (with a severity) or reject (slashes the bond).
+// Reports it never checked, and reports of a campaign no longer active on-chain, are refused: nothing is queued.
 app.post('/api/reports/:id/review', async (c) => {
   const r = await one('SELECT * FROM reports WHERE id=$1', [c.req.param('id')]);
   if (!r) return err(c, 404, 'not found');
-  if (!(await devCampaign(c, r.campaign_id))) return err(c, 401, 'x-dev-token for this campaign required');
-  if (r.verdict !== 'INCONCLUSIVE' || r.reviewed_by === 'developer') return err(c, 409, 'only unreviewed INCONCLUSIVE reports can be reviewed');
+  const campaign = await devCampaign(c, r.campaign_id);
+  if (!campaign) return err(c, 401, 'x-dev-token for this campaign required');
+  const no = reviewRefusal(r);
+  if (no) return err(c, no.status, no.error);
   const b = await c.req.json();
   if (!['REPRODUCED', 'NOT_REPRODUCED'].includes(b.decision)) return err(c, 400, 'decision must be REPRODUCED or NOT_REPRODUCED');
   if (b.decision === 'REPRODUCED' && !['low', 'medium', 'high'].includes(b.severity)) return err(c, 400, 'severity required');
-  await q("UPDATE reports SET reviewed_by='developer' WHERE id=$1", [r.id]);
+  if (!SKIP_CHAIN_CHECKS) {
+    const off = chainRefusal(await onchainCampaign(campaign.chain_campaign_id).catch(() => null));
+    if (off) return err(c, off.status, off.error);
+  }
+  // Conditional, so two clicks racing past the checks above still queue one decision.
+  const claimed = await one(`UPDATE reports SET reviewed_by='developer'
+    WHERE id=$1 AND verdict='INCONCLUSIVE' AND reviewed_by IS DISTINCT FROM 'developer' RETURNING id`, [r.id]);
+  if (!claimed) return err(c, 409, REVIEW_ERRORS.notReviewable);
   await enqueue('review_decision', { reportId: r.id, decision: b.decision, severity: b.severity ?? null, note: String(b.note ?? '').slice(0, 300) });
   return c.json({ queued: true }, 202);
 });

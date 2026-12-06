@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.mjs",
-    "dev": "node --watch src/server.mjs"
+    "dev": "node --watch src/server.mjs",
+    "test": "node --test \"src/*.test.mjs\""
   },
   "dependencies": {
     "@hono/node-server": "^1.13.0",
