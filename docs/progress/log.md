@@ -109,5 +109,12 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - The two failed checks are the payouts. The script used one account as both developer and tester, and the escrow refuses to pay a campaign's own developer (`NotAllowed`). The reports are recorded with nothing paid, which is the intended result for that case. A payout after a developer's decision is covered by the phase 2 suite through the API, not yet from the page with two separate accounts.
 - Hedera's testnet mirror node and public RPC ran several minutes behind during these runs; earlier attempts failed on that, not on the site.
 
+## Sunday 2026-12-06: Bitcoin (Tachi Signet) as a settlement rail (17:50–19:25)
+- First as a script (PR #25): the escrow's rules on Tachi Signet, with the agent's real verifier judging a real bug and a fake report and settling both on-chain; 8 of 8 checks, links in `docs/tachi.md`.
+- Then as part of the product (PR #29): a campaign has a rail, `hedera` or `tachi`. One API, one agent, one web app and one set of books serve both; the agent verifies as before and settles on the campaign's rail. Verdicts and ledger entries of both rails go to the Hedera topics. The rail is on for the testnet stack only.
+- Live run through the testnet API and worker on the server, 7 of 7: campaign `c_f3688f080b1a5655` funded on Tachi with the command-line tool (chain #3, 6 test USDC), a real bug REPRODUCED (high) and paid 3 test USDC on Tachi (tx `63613923…e886`), the verdict on the Hedera verdict topic (message 57), a fake report NOT_REPRODUCED with the Tachi bond slashed.
+- The site shows the rail on campaign lists and pages, links Tachi transactions to the Tachi explorer, offers the Tachi rail in the campaign form on testnet, and lets a tester save a Tachi address. Checked headless at two widths: 7 pages, no page errors.
+- Limits: Tachi signs with Bitcoin keys, so funding and staking on that rail use the command-line tool, not a browser wallet; the test token is minted by the agent; a Tachi campaign's leftover budget is refunded by a command, not by itself.
+
 ## Saturday 2026-12-05, late
 - 18:36 check: HIP-1215 auto-refund ran on mainnet. Campaign #1 Ended, 1.25 USDC returned to the developer, float cost ~0.10 HBAR. Full mainnet lifecycle (fund → verify → pay/slash → HCS → refund) proven.
