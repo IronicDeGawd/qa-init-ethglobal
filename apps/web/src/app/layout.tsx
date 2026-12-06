@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 };
 
 // Matches the page background, so the browser's own bars blend in.
-export const viewport: Viewport = { themeColor: "#131316" };
+export const viewport: Viewport = { themeColor: "#ffffff" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

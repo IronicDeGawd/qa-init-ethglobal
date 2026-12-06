@@ -1,26 +1,50 @@
 @import "tailwindcss";
 
-/* qa-init tokens. Verdict colours (ok / no / wait / info) are used for verdicts and money direction only;
-   violet marks things you can act on. */
+/* qa-init tokens: a light spec-sheet look. White ground, near-black ink, hairlines, one electric blue.
+   The names are older than the palette (`violet` is the blue, `raise` the soft panel); keep them, every page uses them.
+   Verdict colours (ok / no / wait / info) are used for verdicts and money direction only; the blue marks things you
+   can act on. Every text colour here passes 4.5:1 on both white and the soft panel; `faint` does not and is for
+   decoration only (slashes, grid dots), never for words. */
 @theme {
-  --color-bg: #131316;
-  --color-panel: #1a1a1f;
-  --color-raise: #212127;
-  --color-line: #2c2c34;
-  --color-text: #ededf0;
-  --color-mute: #a0a0ab;
-  --color-dim: #8a8a96;
-  --color-violet: #8b93f2;
-  --color-ok: #74d39a;
-  --color-no: #f08a8a;
-  --color-wait: #e7c06b;
-  --color-info: #7fb5f5;
+  --color-bg: #ffffff;
+  --color-panel: #ffffff;
+  --color-raise: #f6f7f9;
+  --color-line: #e4e6eb;
+  --color-text: #0d0e12;
+  --color-mute: #565b66;
+  --color-dim: #6b7080;
+  --color-faint: #8a8f9a;
+  --color-violet: #2b45f5;
+  --color-ink: #0b0c10;
+  --color-ok: #0b7a43;
+  --color-no: #c02b2b;
+  --color-wait: #9a5b00;
+  --color-info: #2b45f5;
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  /* Square corners everywhere: every rounded-* class resolves to 0. */
+  --radius: 0;
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+  --radius-3xl: 0;
+  --radius-4xl: 0;
+}
+
+/* rounded-full is not part of the theme scale; squaring it here keeps dots and bars in the same pixel language
+   without touching every file that uses it. */
+@layer utilities {
+  .rounded-full {
+    border-radius: 0;
+  }
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
@@ -44,6 +68,11 @@ label {
 :focus-visible {
   outline: 2px solid var(--color-violet);
   outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-violet);
+  color: #ffffff;
 }
 
 @media (prefers-reduced-motion: reduce) {
