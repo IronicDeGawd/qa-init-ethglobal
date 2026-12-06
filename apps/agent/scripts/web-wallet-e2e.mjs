@@ -115,6 +115,10 @@ async function runStep(scope, title, doneLabel, timeoutMs = 120_000) {
   for (;;) {
     const label = await btn.innerText().catch(() => '');
     if (doneLabel.test(label)) return true;
+    // The form replaces its step rows with a success view once the last step is through.
+    if (await page.getByRole('button', { name: 'Open your campaign' }).isVisible().catch(() => false)) return true;
+    // Same for the bond steps: the page drops them once the stake is in. The caller checks the chain next.
+    if (!(await row.count())) return true;
     const alert = await row.getByRole('alert').first().innerText().catch(() => '');
     if (alert) { console.log(`   step "${title}" failed: ${alert.slice(0, 300)}`); return false; }
     if (Date.now() - t0 > timeoutMs) { console.log(`   step "${title}" timed out; button says "${label}"; row: ${(await row.innerText()).replace(/\s+/g, ' ').slice(0, 300)}`); return false; }
@@ -154,15 +158,17 @@ try {
   await page.getByText(/Stake the .* bond from your wallet/).waitFor({ timeout: 60_000 });
   const stored = await page.evaluate(() => { const out = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('qa-init.tester')) out.push(localStorage.getItem(k)); } return out; });
   const rec = stored.map((s) => { try { return JSON.parse(s); } catch { return null; } }).filter(Boolean)
-    .flatMap((o) => (o.testerId ? [o] : Object.values(o))).find((o) => o && (o.testerId || o.id));
+    .flatMap((o) => (o.testers ? Object.values(o.testers) : o.testerId ? [o] : Object.values(o))).find((o) => o && (o.testerId || o.id));
   testerId = rec?.testerId ?? rec?.id; testerKey = rec?.testerKey ?? rec?.key;
   check('B registered from the page', !!testerId && !!testerKey, testerId);
   check('B connect wallet', await runStep(page, 'Connect your wallet', /connected/i));
   check('B allow the bond', await runStep(page, /Allow the escrow to take/, /allowed/i));
   check('B stake the bond', await runStep(page, 'Stake the bond in the escrow', /staked/i, 180_000));
   await sleep(5000);
-  const bond = await bondOf(wallet.address);
-  check('B bond is in the escrow', bond === 500_000, `${bond / 1e6} USDC`);
+  // The mirror node can run minutes behind; a late read must not stop the run before the review flow.
+  let bond = null;
+  for (let i = 0; i < 12 && bond !== 500_000; i++) { bond = await bondOf(wallet.address).catch(() => null); if (bond !== 500_000) await sleep(5000); }
+  check('B bond is in the escrow', bond === 500_000, bond === null ? 'mirror node did not answer' : `${bond / 1e6} USDC`);
 
   // -------------------------------------------------------------- C. a report that needs a decision, paid from the page
   const file = async (title, actual) => {
