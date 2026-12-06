@@ -111,8 +111,14 @@ export function CampaignView({
   const feeNote = `Fees: the agent charges ${fees.reportFeeUsdc.toFixed(2)} USDC for each report it checks, plus ${Math.round(
     fees.payoutFeeRate * 100,
   )}% on top of each payment to a tester. Both come out of this budget.`;
-  const endNote =
-    clientNow == null
+  // The Tachi escrow has no scheduled refund: the developer (or anyone) calls refund after the end time.
+  const endNote = rail === "tachi"
+    ? clientNow == null
+      ? "Whatever is left when the campaign ends can be refunded to the wallet that funded it."
+      : live
+        ? `Ends in ${durationText(new Date(campaign.endsAt).getTime() - clientNow)} (${when(campaign.endsAt)}). After that, run the refund command to get whatever is left back.`
+        : `Ended ${when(campaign.endsAt)}. Run the refund command to send whatever was left back to the wallet that funded it.`
+    : clientNow == null
       ? "Whatever is left when the campaign ends goes back to your wallet by itself."
       : live
         ? `Ends in ${durationText(new Date(campaign.endsAt).getTime() - clientNow)} (${when(campaign.endsAt)}). Whatever is left then goes back to your wallet by itself.`
