@@ -52,7 +52,7 @@ async function CampaignList({ searchParams }: Pick<PageProps<"/campaigns">, "sea
         </p>
         <div className="flex flex-wrap gap-3">
           <ButtonLink href={withNet("/campaigns/new", net)}>Create a campaign</ButtonLink>
-          <ButtonLink look="quiet" href="/campaigns/sample">
+          <ButtonLink look="quiet" href={withNet("/campaigns/sample", net)}>
             See a sample campaign
           </ButtonLink>
         </div>
@@ -115,7 +115,7 @@ function EmptyList({ net }: { net: Net }) {
       <p className="font-medium">No campaigns on {net} yet.</p>
       <p className="max-w-2xl text-sm text-mute">
         Create one to get real testers on your app: you set what a bug is worth, fund a small budget, and the agent pays testers only for bugs
-        it can see itself. {net === "mainnet" ? "Mainnet uses real USDC; try testnet first if you are new." : "Testnet uses free test money."}
+        it can see itself. {net === "mainnet" ? "Mainnet uses real USDC; try testnet first if you are new." : "Testnet uses play money, so nothing here costs anything."}
       </p>
     </div>
   );

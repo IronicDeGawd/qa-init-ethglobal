@@ -40,9 +40,9 @@ async function Campaign({ params, searchParams }: Pick<PageProps<"/campaigns/[id
         net={net}
         action={<ButtonLink href={withNet(`/campaigns/${encodeURIComponent(id)}`, other)}>Look on {other}</ButtonLink>}
       >
-        Campaigns live on one network. If you created it on {other}, switch the network at the top right. Want to see what a campaign page
+        Campaigns live on one network. If you created it on {other}, switch the network at the top. Want to see what a campaign page
         looks like? Open the{" "}
-        <Link className="text-violet underline-offset-2 hover:underline" href="/campaigns/sample">
+        <Link className="text-violet underline-offset-2 hover:underline" href={withNet("/campaigns/sample", net)}>
           sample campaign
         </Link>
         .

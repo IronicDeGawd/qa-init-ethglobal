@@ -12,7 +12,7 @@ import {
   type AgentInfo,
   type TesterProfile,
 } from "@/lib/public-api";
-import type { Net } from "@/lib/network";
+import { hashscanUrl, type Net } from "@/lib/network";
 import type { SavedTester } from "@/lib/tester-store";
 import { CopyButton } from "./copy-button";
 
@@ -112,7 +112,7 @@ function StakeHelp({ network, agent }: { network: Net; agent: AgentInfo }) {
         <li>
           Allow the escrow <HashScanLink network={network} kind="contract" id={agent.escrowContractId} /> to spend{" "}
           {fmtUsdc(agent.fees.bondUsdc)} of USDC (token{" "}
-          <a className="text-violet underline-offset-2 hover:underline" href={`https://hashscan.io/${network}/token/${agent.usdcTokenId}`} target="_blank" rel="noreferrer">
+          <a className="text-violet underline-offset-2 hover:underline" href={hashscanUrl(network, "token", agent.usdcTokenId)} target="_blank" rel="noreferrer">
             {agent.usdcTokenId}
           </a>
           ).

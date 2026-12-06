@@ -4,8 +4,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Card, Explain } from "@/components/ui";
-import { NetworkTabs, networkNote } from "@/components/books/live";
-import type { Net } from "@/lib/network";
+import { useNet } from "@/components/net";
+import { withNet } from "@/lib/network";
 import { forgetTester, loadTester, saveTester, type SavedTester } from "@/lib/tester-store";
 import { OpenCampaigns } from "./open-campaigns";
 import { TesterProfilePanel } from "./profile";
@@ -27,7 +27,8 @@ const STEPS = [
 ];
 
 export function TesterHome() {
-  const [network, setNetwork] = useState<Net>("testnet");
+  // Registration and the stored tester are per network: this shows the tester for the network picked at the top.
+  const network = useNet();
   // undefined until this browser's storage has been read, so the server render and the first client render match.
   const [saved, setSaved] = useState<SavedTester | null | undefined>(undefined);
   const [freshKey, setFreshKey] = useState<{ id: string; key: string } | null>(null);
@@ -60,20 +61,17 @@ export function TesterHome() {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex max-w-2xl flex-col gap-2">
-          <h1 className="text-2xl font-medium tracking-tight">Test and earn</h1>
-          <p className="text-[17px] leading-snug">
-            Use real web apps and get paid in USDC: for each bug you report that an AI agent can see too, or simply for each genuine
-            session of real use where a campaign offers it.
-          </p>
-        </div>
-        <div className="flex flex-col items-start gap-1.5 sm:items-end">
-          <NetworkTabs value={network} onChange={setNetwork} label="Which network to test on" />
-          <span className="text-[13px] text-dim">
-            {network === "testnet" ? "Testnet pays test USDC with no value: good for trying it." : `Mainnet pays ${networkNote(network)}.`}
-          </span>
-        </div>
+      <header className="flex max-w-2xl flex-col gap-2">
+        <h1 className="text-2xl font-medium tracking-tight">Test and earn</h1>
+        <p className="text-[17px] leading-snug">
+          Use real web apps and get paid in USDC: for each bug you report that an AI agent can see too, or simply for each genuine
+          session of real use where a campaign offers it.
+        </p>
+        <p className={network === "mainnet" ? "text-sm text-wait" : "text-sm text-mute"}>
+          {network === "testnet"
+            ? "You are on testnet: campaigns pay test USDC with no value, good for trying it. Your tester id is kept separately for each network."
+            : "You are on mainnet: campaigns pay real USDC and the bond is real money. Your tester id is kept separately for each network."}
+        </p>
       </header>
 
       <Card title="How it works" aside={saved ? "step 1 done" : "three steps"}>
@@ -137,7 +135,7 @@ export function TesterHome() {
         <p className="px-4 py-5 text-sm text-mute">
           Your reports cannot be listed here yet: the API has no way to look reports up by tester. Every verdict is public on the
           agent&apos;s verdicts topic (the link is at the bottom of the{" "}
-          <Link className="text-violet underline-offset-2 hover:underline" href="/books">
+          <Link className="text-violet underline-offset-2 hover:underline" href={withNet("/books", network)}>
             agent books
           </Link>
           ), and paid bugs and sessions arrive in your account as USDC, which the Earned figure above adds up.

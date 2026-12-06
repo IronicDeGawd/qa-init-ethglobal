@@ -39,6 +39,7 @@ export function CampaignView({
   net,
   apiBase,
   sample,
+  proofNet,
   endsInMinutes,
   renderedAt,
 }: {
@@ -49,6 +50,8 @@ export function CampaignView({
   /** Null on the sample page: there is no API to load screenshots from. */
   apiBase: string | null;
   sample?: boolean;
+  /** Sample page only: the network its HashScan proof links live on, since they are real transactions from one run. */
+  proofNet?: Net;
   /** Sample page only: end time relative to now, so the sample always reads as live. */
   endsInMinutes?: number;
 }) {
@@ -101,8 +104,9 @@ export function CampaignView({
     <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-6 px-4 py-6 md:px-7 md:py-8">
       {sample ? (
         <p className="rounded-lg border border-line bg-raise px-4 py-2.5 text-[13px] text-mute">
-          Sample campaign. The reports are modelled on a real testnet run, with one waiting and one being checked added to show every state.
-          Buttons here do not send anything.
+          Sample campaign, the same on both networks. The reports are modelled on a real testnet run, with one waiting and one being checked
+          added to show every state. Buttons here do not send anything.
+          {proofNet && proofNet !== net ? ` Its HashScan links open that ${proofNet} run, since those payments only exist there.` : ""}
         </p>
       ) : null}
 
@@ -207,7 +211,7 @@ export function CampaignView({
               {selected ? (
                 <Evidence
                   report={selected}
-                  net={net}
+                  net={proofNet ?? net}
                   apiBase={apiBase}
                   paidUsdc={reportPaidUsdc(campaign, selected)}
                   verdictsTopicId={agent?.verdictsTopicId}

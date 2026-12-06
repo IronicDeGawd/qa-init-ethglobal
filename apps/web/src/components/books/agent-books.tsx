@@ -1,7 +1,7 @@
 "use client";
 // The agent's books for the Hedera judge: one sentence, four numbers, where the money came from and went, then
-// every ledger entry with a HashScan link. Live from the API of whichever network is picked.
-import { useState } from "react";
+// every ledger entry with a HashScan link. Live from the API of the network picked with the shared switch.
+import { useNet } from "@/components/net";
 import { Card, Explain, HashScanLink, Mono, Stat } from "@/components/ui";
 import {
   agentAccountFromUaid,
@@ -24,7 +24,7 @@ import {
   type LedgerEntry,
 } from "@/lib/public-api";
 import type { Net } from "@/lib/network";
-import { ApiDown, Loading, NetworkTabs, networkNote, useLive } from "./live";
+import { ApiDown, Loading, networkNote, useLive } from "./live";
 
 type Books = { pnl: AgentPnl; ledger: LedgerEntry[]; agent: AgentInfo | null; campaigns: Campaign[] | null };
 
@@ -42,7 +42,7 @@ async function loadBooks(network: Net): Promise<Books> {
 const TONE = { ok: "text-ok", no: "text-no", mute: "text-mute" } as const;
 
 export function AgentBooks() {
-  const [network, setNetwork] = useState<Net>("mainnet");
+  const network = useNet();
   const books = useLive(() => loadBooks(network), network);
   const agentAccount = books.state === "ok" ? agentAccountFromUaid(books.data.agent?.uaid) : null;
 
@@ -55,14 +55,11 @@ export function AgentBooks() {
             What the verifying agent has earned and spent, read live from its ledger on Hedera {network} ({networkNote(network)}).
           </p>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
-          {agentAccount ? (
-            <span className="text-sm text-mute">
-              Agent account <HashScanLink network={network} kind="account" id={agentAccount} />
-            </span>
-          ) : null}
-          <NetworkTabs value={network} onChange={setNetwork} label="Which network's books" />
-        </div>
+        {agentAccount ? (
+          <span className="text-sm text-mute">
+            Agent account <HashScanLink network={network} kind="account" id={agentAccount} />
+          </span>
+        ) : null}
       </header>
 
       {books.state === "loading" ? (
@@ -93,8 +90,8 @@ function BooksBody({ network, books }: { network: Net; books: Books }) {
       {demoOnly ? (
         <Explain title="Where this revenue came from.">
           All mainnet revenue so far came from the team&apos;s own demo campaign (campaign #1), funded with real USDC to run the
-          whole flow once on mainnet. No outside developer has paid the agent on mainnet yet. The testnet tab shows the longer
-          test history.
+          whole flow once on mainnet. No outside developer has paid the agent on mainnet yet. Switch to testnet at the top for
+          the longer test history.
         </Explain>
       ) : null}
 

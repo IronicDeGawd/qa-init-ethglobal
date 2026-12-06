@@ -1,6 +1,6 @@
 "use client";
-// Client-side loading of live API data, plus the network switch and the loading / API-down states every public
-// page shares. Data is fetched in the browser so a page never shows numbers baked in at build time.
+// Client-side loading of live API data, plus the loading / API-down states every public page shares. The network
+// switch now lives in components/net.tsx. Data is fetched in the browser so a page never shows numbers baked in at build time.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui";
 import { ApiError } from "@/lib/public-api";
@@ -45,7 +45,11 @@ const NETWORK_NOTE: Record<Net, string> = {
   testnet: "test USDC with no value",
 };
 
-/** Two-way switch between Hedera mainnet and testnet. */
+/**
+ * Two-way switch between Hedera mainnet and testnet.
+ * DISABLED (2026-12-06): no longer used. The books and tester pages follow the one app-wide switch in
+ * components/net.tsx (NetworkSwitch). Kept until its removal is confirmed.
+ */
 export function NetworkTabs({ value, onChange, label = "Network" }: { value: Net; onChange: (n: Net) => void; label?: string }) {
   return (
     <div role="group" aria-label={label} className="inline-flex rounded-lg border border-line bg-panel p-0.5 text-sm">
