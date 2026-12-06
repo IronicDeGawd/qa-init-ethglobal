@@ -21,7 +21,7 @@ const STEPS = [
   },
   {
     title: "Pick a campaign and use the app",
-    body: "Open the app's private tester page, paste your id and key, and use it. Report bugs from the floating button, or just use it for real and earn the session reward where a campaign offers one.",
+    body: "Press Start session below, pass the quick person check here, and the app opens with your session already started. Report bugs from the floating button, or just use it for real and earn the session reward where a campaign offers one.",
   },
 ];
 
@@ -112,7 +112,9 @@ export function TesterHome() {
               {notice}
             </p>
           ) : null}
-          <TesterProfilePanel network={network} saved={saved} onForget={onForget} />
+          <div id="tester-profile" className="scroll-mt-20">
+            <TesterProfilePanel network={network} saved={saved} onForget={onForget} />
+          </div>
         </>
       ) : (
         <Card title={`Register on ${network}`}>
