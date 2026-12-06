@@ -128,7 +128,7 @@ export function TesterHome() {
         </Card>
       )}
 
-      <OpenCampaigns network={network} />
+      <OpenCampaigns network={network} saved={saved} />
 
       <YourReports network={network} saved={saved} />
     </div>
