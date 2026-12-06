@@ -25,6 +25,9 @@ import {
 } from "@/lib/developer-api";
 import { saveDeveloper } from "@/lib/developer-store";
 import { apiBase, NET_INFO, withNet, type Net } from "@/lib/network";
+import { isEvmAddress } from "@/lib/public-api";
+import { tachiFundCommand, tachiRail, type Rail } from "@/lib/rail";
+import { CommandBlock } from "@/components/tester/command-block";
 import { idle, StepRow, type Step } from "./step-row";
 import { accountIdFor, connectWallet, getWallet, readCall, sendAndWait, walletErrorText } from "./wallet";
 
@@ -60,6 +63,10 @@ export function NewCampaignForm({ net, agent }: { net: Net; agent: AgentInfo | n
   const [created, setCreated] = useState<RegisteredCampaign | null>(null);
   const [manual, setManual] = useState({ chainCampaignId: "", developerAccountId: "" });
   const [hasWallet, setHasWallet] = useState<boolean | null>(null);
+  // Testnet only, and only when the API lists the Tachi rail: where the budget lives.
+  const tachi = tachiRail(agent, net);
+  const [rail, setRail] = useState<Rail>("hedera");
+  const onTachi = !!tachi && rail === "tachi";
 
   const { errors, plan } = validateCampaignForm(form, fees);
   const set = (k: keyof CampaignForm) => (e: { target: { value: string } }) =>
@@ -90,7 +97,7 @@ export function NewCampaignForm({ net, agent }: { net: Net; agent: AgentInfo | n
     setCheck({ ...res, forUrl });
   };
 
-  const register = async (p: CampaignPlan, chainCampaignId: number, developerAccountId: string) => {
+  const register = async (p: CampaignPlan, chainCampaignId: number, developerAccountId: string, onRail?: "tachi") => {
     setStep("register", { state: "working", note: "Registering the campaign with qa-init." });
     const out = await registerCampaign(net, {
       appUrl: p.appUrl,
@@ -99,6 +106,8 @@ export function NewCampaignForm({ net, agent }: { net: Net; agent: AgentInfo | n
       payouts: p.payouts,
       testAccount: p.testAccount,
       endsAt: new Date(Date.now() + p.durationSec * 1000).toISOString(),
+      // Sent only for Tachi, so the Hedera request stays exactly as it was.
+      ...(onRail ? { rail: onRail } : {}),
     });
     if ("error" in out) {
       setStep("register", { state: "failed", note: out.error });
@@ -266,6 +275,36 @@ export function NewCampaignForm({ net, agent }: { net: Net; agent: AgentInfo | n
         </div>
       </Section>
 
+      {tachi ? (
+        <fieldset className="flex flex-col gap-2 rounded-xl border border-line bg-panel px-4 py-4 sm:px-5">
+          <legend className="float-left mb-1 w-full text-sm font-medium">Where the budget lives</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(
+              [
+                ["hedera", "Hedera testnet (browser wallet)"],
+                ["tachi", "Bitcoin · Tachi Signet (command line)"],
+              ] as const
+            ).map(([value, label]) => (
+              <label
+                key={value}
+                className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg border border-line px-3 py-2 text-sm has-checked:border-violet has-focus-visible:outline-2 has-focus-visible:outline-violet"
+              >
+                <input type="radio" name="rail" value={value} checked={rail === value} onChange={() => setRail(value)} className="accent-violet" />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
+
+      {onTachi ? (
+        <TachiFunding
+          plan={plan}
+          durationSec={form.durationSec}
+          step={steps.register}
+          onRegister={(id, address) => plan && register(plan, id, address, "tachi")}
+        />
+      ) : (
       <Section n={3} title="Fund it from your wallet" aside="two signatures, then qa-init registers it">
         <div className="flex flex-col">
           <p className="border-b border-line px-4 pb-3 text-sm sm:px-5" role="note">
@@ -317,17 +356,20 @@ export function NewCampaignForm({ net, agent }: { net: Net; agent: AgentInfo | n
           />
         </div>
       </Section>
+      )}
 
       {!formReady && touched ? <p className="text-sm text-wait" role="alert">Fix the highlighted fields above to enable funding.</p> : null}
 
-      <ManualRegister
-        net={net}
-        plan={plan}
-        value={manual}
-        onChange={setManual}
-        step={steps.register}
-        onRegister={(id, acct) => plan && register(plan, id, acct)}
-      />
+      {onTachi ? null : (
+        <ManualRegister
+          net={net}
+          plan={plan}
+          value={manual}
+          onChange={setManual}
+          step={steps.register}
+          onRegister={(id, acct) => plan && register(plan, id, acct)}
+        />
+      )}
     </form>
   );
 }
@@ -406,6 +448,59 @@ function ManualRegister({
         ) : null}
       </div>
     </details>
+  );
+}
+
+/** The Tachi rail: no browser wallet yet, so the developer funds from the command line and registers here. */
+function TachiFunding({
+  plan,
+  durationSec,
+  step,
+  onRegister,
+}: {
+  plan: CampaignPlan | undefined;
+  durationSec: number;
+  step: Step;
+  onRegister: (chainCampaignId: number, developerAddress: string) => void;
+}) {
+  const [address, setAddress] = useState("");
+  const [campaignId, setCampaignId] = useState("");
+  const id = Number(campaignId);
+  const idOk = campaignId !== "" && Number.isInteger(id) && id > 0;
+  const addressOk = isEvmAddress(address);
+  return (
+    <Section n={3} title="Fund it from the command line" aside="test USDC on Tachi Signet, then qa-init registers it">
+      <div className="flex flex-col gap-4 px-4 pb-4 sm:px-5">
+        <p className="text-sm text-mute">
+          Tachi runs on Bitcoin and signs with Bitcoin keys, so there is no browser wallet for it yet. Run this from a checkout of qa-init: it
+          moves the budget in test USDC, which has no value, into the Tachi escrow and prints the campaign id.
+        </p>
+        {plan ? (
+          <CommandBlock command={tachiFundCommand(plan.budgetUsdc, durationSec)} />
+        ) : (
+          <p className="text-[13px] text-wait">Fill in your app and payouts above first; the command carries your budget.</p>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Your Tachi EVM address" error={address.trim() && !addressOk ? "0x followed by 40 hex characters." : undefined}>
+            {(fid) => <input id={fid} name="tachiAddress" autoComplete="off" spellCheck={false} value={address} onChange={(e) => setAddress(e.target.value)} className={cx(INPUT, "font-mono")} placeholder="0x..." />}
+          </Field>
+          <Field label="Campaign id the command printed" error={campaignId && !idOk ? "A whole number, for example 3." : undefined}>
+            {(fid) => <input id={fid} name="chainCampaignId" inputMode="numeric" autoComplete="off" value={campaignId} onChange={(e) => setCampaignId(e.target.value.trim())} className={cx(INPUT, "font-mono")} placeholder="for example 3" />}
+          </Field>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button onClick={() => onRegister(id, address.trim())} disabled={!plan || !idOk || !addressOk || step.state === "working"}>
+            {step.state === "working" ? "Registering" : "Register with qa-init"}
+          </Button>
+          <span className="text-[13px] text-dim">qa-init checks the campaign against the Tachi escrow before it registers anything.</span>
+        </div>
+        {step.state === "failed" ? (
+          <p className="text-sm text-no" role="alert">
+            {step.note}
+          </p>
+        ) : null}
+      </div>
+    </Section>
   );
 }
 
