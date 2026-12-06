@@ -122,6 +122,12 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - Tachi rail: campaign #4 funded with the command-line tool and registered through the form's Bitcoin option (`c_8a1141e088174f39`); a tester saved a Tachi address from the tester page.
 - The one failed check read the new Tachi campaign's page before it had loaded; a separate headless check shows the rail tag there, and the script now waits for it.
 
+## Sunday 2026-12-06: tester package release and demo video (20:10–21:50)
+- The tester package is a GitHub release asset (`tester-package-v0.1.0`), so it installs with one `npm install <release url>`. Checked in an empty folder: 15 packages added, `import { init } from 'qa-init'` works, and `init` outside a browser does nothing.
+- Demo video scenes were recorded on testnet from the live site with an injected test wallet: a developer funds campaign `c_aae8bdfecbb1ffd1` (on-chain #30), a tester stakes a bond, starts a session from qa-init's tester page, and reports the planted checkout bug; the agent returned REPRODUCED (high) and paid 3 test USDC (`0.0.11727648@1796569511.287027179`).
+- The try-it shop now serves that campaign; the earlier try-it campaign `c_78496c865e0b2ac3` is marked `TEST_RUN` in the testnet database.
+- The recording script and video files stay local and are ignored by git (PR #35).
+
 ## Sunday 2026-12-06: tester sign-in moved to qa-init's own site (19:46–20:05)
 - Why: the package showed the Cloudflare person check on the developer's host, and a Turnstile key is tied to a list of hostnames, so every project would have needed its host added to our widget.
 - Now (PR #33): a tester presses Start session on qa-init's tester page, passes the person check there, and the browser is sent to the app with a one-time pass (120 s, single use, bound to the campaign and its host). The package redeems it and starts recording; it shows no form and loads no Turnstile. The old in-app form stays as an option for local development; the API route without `handoff` is unchanged.

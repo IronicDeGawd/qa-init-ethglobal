@@ -7,6 +7,21 @@ sends nothing and does not even download the recorder.
 
 ## Install
 
+With npm, from the GitHub release (the package is not on npm yet):
+
+```sh
+npm install https://github.com/IronicDeGawd/qa-init-ethglobal/releases/download/tester-package-v0.1.0/qa-init-0.1.0.tgz
+```
+
+```js
+import { init } from 'qa-init';
+init({
+  apiUrl: 'https://qa-init.lowoniron.dev/testnet',
+  campaignId: 'c_...',
+  testerHomeUrl: 'https://qa-init.lowoniron.dev/test',
+});
+```
+
 Plain page (any framework, or none):
 
 ```html

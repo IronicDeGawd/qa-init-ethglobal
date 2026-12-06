@@ -152,8 +152,9 @@ A developer pays $2.25 for a verified $2 bug: $2.00 to the tester, $0.25 to the 
   accounts, shown as a cost of the agent.
 - **Not yet tried with a real wallet:** funding a campaign from the web app's form and the developer's pay / reject
   buttons. Campaigns so far were funded by scripts.
-- **The `npx qa-init` installer is not built** and the package is not on npm; the demo shop installs it from this
-  repo.
+- **The `npx qa-init` installer is not built** and the package is not on npm. It installs from this repo's GitHub
+  release: `npm install https://github.com/IronicDeGawd/qa-init-ethglobal/releases/download/tester-package-v0.1.0/qa-init-0.1.0.tgz`
+  (see `packages/tester-sdk/README.md`).
 
 ## Repo layout
 
