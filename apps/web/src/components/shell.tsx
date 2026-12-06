@@ -5,7 +5,7 @@
 import { Suspense, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { NETS, parseNet, withNet, type Net } from "@/lib/developer-api";
+import { NETS, parseNet, withNet, type Net } from "@/lib/network";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 

@@ -10,16 +10,16 @@ import {
   lookupEvmAddress,
   readBondUsdc,
   type AgentInfo,
-  type Network,
   type TesterProfile,
 } from "@/lib/public-api";
+import type { Net } from "@/lib/network";
 import type { SavedTester } from "@/lib/tester-store";
 import { CopyButton } from "./copy-button";
 
 type Bond = { usdc: number; onChain: true } | { usdc: number; onChain: false; why: string };
 type ProfileData = { profile: TesterProfile; agent: AgentInfo; bond: Bond };
 
-async function loadProfile(network: Network, saved: SavedTester): Promise<ProfileData> {
+async function loadProfile(network: Net, saved: SavedTester): Promise<ProfileData> {
   const [profile, agent] = await Promise.all([getTester(network, saved.id), getAgent(network)]);
   let bond: Bond;
   try {
@@ -31,7 +31,7 @@ async function loadProfile(network: Network, saved: SavedTester): Promise<Profil
   return { profile, agent, bond };
 }
 
-export function TesterProfilePanel({ network, saved, onForget }: { network: Network; saved: SavedTester; onForget: () => void }) {
+export function TesterProfilePanel({ network, saved, onForget }: { network: Net; saved: SavedTester; onForget: () => void }) {
   const data = useLive(() => loadProfile(network, saved), `${network}:${saved.id}`);
 
   const forget = (
@@ -100,7 +100,7 @@ export function TesterProfilePanel({ network, saved, onForget }: { network: Netw
   );
 }
 
-function StakeHelp({ network, agent }: { network: Network; agent: AgentInfo }) {
+function StakeHelp({ network, agent }: { network: Net; agent: AgentInfo }) {
   const micro = Math.round(agent.fees.bondUsdc * 1e6);
   return (
     <div className="rounded-lg border border-line bg-raise px-4 py-3 text-mute">

@@ -2,7 +2,8 @@
 // "Needs you": reports the agent could not decide, the developer key that lets you decide them, and the two decisions.
 import { useEffect, useId, useState } from "react";
 import { Button, Usdc } from "@/components/ui";
-import { postReview, type AgentInfo, type Campaign, type Net, type Report, type Severity } from "@/lib/developer-api";
+import { postReview, type AgentInfo, type Campaign, type Report, type Severity } from "@/lib/developer-api";
+import type { Net } from "@/lib/network";
 
 const storageKey = (campaignId: string) => `qa-init:dev-key:${campaignId}`;
 

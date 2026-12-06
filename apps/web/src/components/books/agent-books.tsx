@@ -22,14 +22,14 @@ import {
   type AgentPnl,
   type Campaign,
   type LedgerEntry,
-  type Network,
 } from "@/lib/public-api";
+import type { Net } from "@/lib/network";
 import { ApiDown, Loading, NetworkTabs, networkNote, useLive } from "./live";
 
 type Books = { pnl: AgentPnl; ledger: LedgerEntry[]; agent: AgentInfo | null; campaigns: Campaign[] | null };
 
 // The P&L and the ledger are the page; the agent info and campaign list only add links and context.
-async function loadBooks(network: Network): Promise<Books> {
+async function loadBooks(network: Net): Promise<Books> {
   const [pnl, ledger, agent, campaigns] = await Promise.all([
     getPnl(network),
     getLedger(network),
@@ -42,7 +42,7 @@ async function loadBooks(network: Network): Promise<Books> {
 const TONE = { ok: "text-ok", no: "text-no", mute: "text-mute" } as const;
 
 export function AgentBooks() {
-  const [network, setNetwork] = useState<Network>("mainnet");
+  const [network, setNetwork] = useState<Net>("mainnet");
   const books = useLive(() => loadBooks(network), network);
   const agentAccount = books.state === "ok" ? agentAccountFromUaid(books.data.agent?.uaid) : null;
 
@@ -80,7 +80,7 @@ export function AgentBooks() {
   );
 }
 
-function BooksBody({ network, books }: { network: Network; books: Books }) {
+function BooksBody({ network, books }: { network: Net; books: Books }) {
   const { pnl, ledger, agent, campaigns } = books;
   const pct = margin(pnl);
   const rows = kindRows(pnl);
@@ -174,7 +174,7 @@ function BooksBody({ network, books }: { network: Network; books: Books }) {
 
 const COLS = "md:grid-cols-[7.5rem_minmax(0,2.6fr)_minmax(0,1.2fr)_5.5rem_7rem]";
 
-function EntryTable({ network, ledger }: { network: Network; ledger: LedgerEntry[] }) {
+function EntryTable({ network, ledger }: { network: Net; ledger: LedgerEntry[] }) {
   return (
     <div role="table" aria-label="Ledger entries, newest first">
       <div role="row" className={`hidden gap-4 border-b border-line px-4 py-2.5 text-[13px] text-mute md:grid ${COLS}`}>
@@ -222,7 +222,7 @@ function EntryTable({ network, ledger }: { network: Network; ledger: LedgerEntry
   );
 }
 
-function ProofLinks({ network, agent }: { network: Network; agent: AgentInfo }) {
+function ProofLinks({ network, agent }: { network: Net; agent: AgentInfo }) {
   const items: { label: string; kind: "contract" | "topic"; id?: string; note: string }[] = [
     { label: "Escrow contract", kind: "contract", id: agent.escrowContractId, note: "holds every campaign budget and tester bond" },
     { label: "Verdicts topic", kind: "topic", id: agent.verdictsTopicId, note: "one public message per verdict" },

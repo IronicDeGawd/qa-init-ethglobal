@@ -1,7 +1,8 @@
 // What the agent saw when it checked one report: the two step traces side by side, its screenshot, errors and money.
 import type { ReactNode } from "react";
 import { HashScanLink, Usdc, VerdictTag } from "@/components/ui";
-import { hashscanTxId, pairSteps, type Net, type Report } from "@/lib/developer-api";
+import { hashscanTxId, pairSteps, type Report } from "@/lib/developer-api";
+import type { Net } from "@/lib/network";
 import { plainOutcome } from "@/lib/reports";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");

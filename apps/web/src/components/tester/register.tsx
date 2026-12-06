@@ -3,7 +3,8 @@
 // tester id you already have. The key is shown once, here, right after registration.
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui";
-import { getTester, isHederaAccountId, lookupEvmAddress, registerTester, type Network } from "@/lib/public-api";
+import { getTester, isHederaAccountId, lookupEvmAddress, registerTester } from "@/lib/public-api";
+import type { Net } from "@/lib/network";
 import type { SavedTester } from "@/lib/tester-store";
 import { CopyButton } from "./copy-button";
 
@@ -11,7 +12,7 @@ type Save = (t: Omit<SavedTester, "savedAt">) => void;
 
 const INPUT = "min-h-10 w-full min-w-0 rounded-lg border border-line bg-bg px-3 py-2 font-mono text-sm text-text placeholder:text-dim";
 
-export function RegisterForm({ network, onSaved }: { network: Network; onSaved: Save }) {
+export function RegisterForm({ network, onSaved }: { network: Net; onSaved: Save }) {
   const [account, setAccount] = useState("");
   const [busy, setBusy] = useState<null | "lookup" | "register">(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +69,7 @@ export function RegisterForm({ network, onSaved }: { network: Network; onSaved: 
   );
 }
 
-export function ExistingTesterForm({ network, onSaved }: { network: Network; onSaved: Save }) {
+export function ExistingTesterForm({ network, onSaved }: { network: Net; onSaved: Save }) {
   const [id, setId] = useState("");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);

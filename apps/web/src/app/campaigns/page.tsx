@@ -4,7 +4,8 @@ import Link from "next/link";
 import { ButtonLink } from "@/components/ui";
 import { Loading, PageFrame, Problem } from "@/components/campaign/page-states";
 import { EndsAt } from "@/components/campaign/time";
-import { apiGet, appHost, isLive, listSentence, parseNet, sortCampaigns, withNet, type Campaign, type Net, type Report } from "@/lib/developer-api";
+import { apiGet, appHost, isLive, listSentence, sortCampaigns, type Campaign, type Report } from "@/lib/developer-api";
+import { parseNet, withNet, type Net } from "@/lib/network";
 
 export const metadata: Metadata = { title: "Campaigns" };
 

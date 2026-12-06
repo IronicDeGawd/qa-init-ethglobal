@@ -1,11 +1,12 @@
 "use client";
 import { Card } from "@/components/ui";
 import { ApiDown, Loading, useLive } from "@/components/books/live";
-import { appLabel, budgetLeft, fmtUsdc, getCampaigns, openCampaigns, testerRouteUrl, timeLeft, type Network } from "@/lib/public-api";
+import { appLabel, budgetLeft, fmtUsdc, getCampaigns, openCampaigns, testerRouteUrl, timeLeft } from "@/lib/public-api";
+import type { Net } from "@/lib/network";
 
 const COLS = "md:grid-cols-[minmax(0,1.6fr)_5rem_minmax(0,1.3fr)_6.5rem_5rem_auto]";
 
-export function OpenCampaigns({ network }: { network: Network }) {
+export function OpenCampaigns({ network }: { network: Net }) {
   const campaigns = useLive(() => getCampaigns(network), network);
   const open = campaigns.state === "ok" ? openCampaigns(campaigns.data) : [];
 

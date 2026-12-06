@@ -1,6 +1,7 @@
 // Shared primitives for every qa-init screen. Server-component safe: no hooks, no client state.
 import type { ComponentProps, ReactNode } from "react";
 import Link from "next/link";
+import { hashscanUrl, type HashScanKind, type Net } from "@/lib/network";
 import { VERDICT_LABEL, VERDICT_TONE, type Tone, type Verdict } from "@/lib/reports";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
@@ -76,10 +77,10 @@ export function VerdictTag({ verdict, severity }: { verdict: Verdict; severity?:
   );
 }
 
-/** A link to a transaction, account, contract or topic on HashScan. */
-export function HashScanLink({ network, kind, id, children }: { network: "mainnet" | "testnet"; kind: "transaction" | "account" | "contract" | "topic"; id: string; children?: ReactNode }) {
+/** A link to a transaction, account, contract, topic or token on HashScan, on the given network. */
+export function HashScanLink({ network, kind, id, children }: { network: Net; kind: HashScanKind; id: string; children?: ReactNode }) {
   return (
-    <a className="text-violet underline-offset-2 hover:underline" href={`https://hashscan.io/${network}/${kind}/${id}`} target="_blank" rel="noreferrer">
+    <a className="text-violet underline-offset-2 hover:underline" href={hashscanUrl(network, kind, id)} target="_blank" rel="noreferrer">
       {children ?? id}
     </a>
   );

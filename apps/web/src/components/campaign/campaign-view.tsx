@@ -16,11 +16,10 @@ import {
   sessionOutcome,
   sessionPaidUsdc,
   statusSentence,
-  withNet,
   type CampaignBundle,
-  type Net,
   type Report,
 } from "@/lib/developer-api";
+import { withNet, type Net } from "@/lib/network";
 import { groupReports, plainOutcome, splitBudget, type Tone } from "@/lib/reports";
 import { BudgetSplit } from "./budget-split";
 import { Evidence } from "./evidence";

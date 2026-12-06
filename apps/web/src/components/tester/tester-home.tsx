@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Card, Explain } from "@/components/ui";
 import { NetworkTabs, networkNote } from "@/components/books/live";
-import type { Network } from "@/lib/public-api";
+import type { Net } from "@/lib/network";
 import { forgetTester, loadTester, saveTester, type SavedTester } from "@/lib/tester-store";
 import { OpenCampaigns } from "./open-campaigns";
 import { TesterProfilePanel } from "./profile";
@@ -27,7 +27,7 @@ const STEPS = [
 ];
 
 export function TesterHome() {
-  const [network, setNetwork] = useState<Network>("testnet");
+  const [network, setNetwork] = useState<Net>("testnet");
   // undefined until this browser's storage has been read, so the server render and the first client render match.
   const [saved, setSaved] = useState<SavedTester | null | undefined>(undefined);
   const [freshKey, setFreshKey] = useState<{ id: string; key: string } | null>(null);

@@ -17,14 +17,13 @@ import {
   registerCampaign,
   toMicroUsdc,
   validateCampaignForm,
-  withNet,
   type AgentInfo,
   type CampaignForm,
   type CampaignPlan,
   type InstallCheck,
-  type Net,
   type RegisteredCampaign,
 } from "@/lib/developer-api";
+import { withNet, type Net } from "@/lib/network";
 import { accountIdFor, connectWallet, getWallet, readCall, sendAndWait, walletErrorText } from "./wallet";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");

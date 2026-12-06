@@ -1,6 +1,7 @@
 // Browser wallet calls for funding a campaign on Hedera's EVM (MetaMask or any EIP-1193 wallet). No library: the
 // calldata comes from lib/developer-api, the wallet signs and sends. Nothing here reports success without a receipt.
-import { HEDERA_EVM, type Net } from "@/lib/developer-api";
+import { HEDERA_EVM } from "@/lib/developer-api";
+import type { Net } from "@/lib/network";
 
 export type Eip1193 = { request(args: { method: string; params?: unknown[] }): Promise<unknown> };
 type Receipt = { status?: string; logs?: { address?: string; topics?: string[] }[] };

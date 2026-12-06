@@ -1,12 +1,12 @@
 // The tester's id and key, kept in the browser per network. Versioned so a later schema can migrate or drop it.
 // Pure functions over a Storage-like object, so it runs under `node --test`.
-import type { Network } from "./public-api.ts";
+import type { Net } from "./network.ts";
 
 export const STORE_KEY = "qa-init.tester";
 export const STORE_VERSION = 1;
 
 export type SavedTester = { id: string; key?: string; hederaAccountId?: string; evmAddress?: string; savedAt: string };
-export type TesterStore = { v: typeof STORE_VERSION; testers: Partial<Record<Network, SavedTester>> };
+export type TesterStore = { v: typeof STORE_VERSION; testers: Partial<Record<Net,SavedTester>> };
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const empty = (): TesterStore => ({ v: STORE_VERSION, testers: {} });
@@ -33,11 +33,11 @@ export function parseStore(raw: string | null): TesterStore {
   return out;
 }
 
-export function loadTester(storage: StorageLike, network: Network): SavedTester | null {
+export function loadTester(storage: StorageLike, network: Net): SavedTester | null {
   return parseStore(storage.getItem(STORE_KEY)).testers[network] ?? null;
 }
 
-export function saveTester(storage: StorageLike, network: Network, tester: Omit<SavedTester, "savedAt">, now = new Date()): SavedTester {
+export function saveTester(storage: StorageLike, network: Net, tester: Omit<SavedTester, "savedAt">, now = new Date()): SavedTester {
   const store = parseStore(storage.getItem(STORE_KEY));
   const saved: SavedTester = { ...tester, savedAt: now.toISOString() };
   store.testers[network] = saved;
@@ -45,7 +45,7 @@ export function saveTester(storage: StorageLike, network: Network, tester: Omit<
   return saved;
 }
 
-export function forgetTester(storage: StorageLike, network: Network): void {
+export function forgetTester(storage: StorageLike, network: Net): void {
   const store = parseStore(storage.getItem(STORE_KEY));
   delete store.testers[network];
   if (Object.keys(store.testers).length === 0) storage.removeItem(STORE_KEY);

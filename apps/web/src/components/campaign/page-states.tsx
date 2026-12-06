@@ -1,7 +1,7 @@
 // Loading and failure states shared by the campaign routes. Each says what will appear and what to do next.
 import type { ReactNode } from "react";
 import { ButtonLink } from "@/components/ui";
-import { withNet, type Net } from "@/lib/developer-api";
+import { withNet, type Net } from "@/lib/network";
 
 export function PageFrame({ children }: { children: ReactNode }) {
   return <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-6 px-4 py-6 md:px-7 md:py-8">{children}</div>;

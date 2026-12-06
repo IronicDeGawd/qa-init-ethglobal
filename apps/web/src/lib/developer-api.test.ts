@@ -17,8 +17,8 @@ import {
   toMicroUsdc,
   validateCampaignForm,
   type CampaignForm,
-  apiBase,
   appHost,
+  HEDERA_EVM,
   listSentence,
   sortCampaigns,
   durationText,
@@ -26,7 +26,6 @@ import {
   isLive,
   pairSteps,
   paidToTesters,
-  parseNet,
   reportPaidUsdc,
   reviewErrorText,
   sessionLength,
@@ -34,7 +33,6 @@ import {
   statusSentence,
   stepText,
   timelineText,
-  withNet,
   type Campaign,
   type Report,
   type Session,
@@ -257,20 +255,9 @@ test("reviewErrorText says what to do for each failure", () => {
   assert.match(reviewErrorText(500, "boom"), /Nothing was paid/);
 });
 
-test("parseNet only returns mainnet for the exact value, so a typo never points at real money", () => {
-  assert.equal(parseNet("mainnet"), "mainnet");
-  assert.equal(parseNet(["mainnet", "testnet"]), "mainnet");
-  for (const v of ["testnet", "Mainnet", "", undefined, null, 3]) assert.equal(parseNet(v), "testnet");
-});
-
-test("withNet keeps testnet out of the URL and keeps other query values", () => {
-  assert.equal(withNet("/campaigns", "testnet"), "/campaigns");
-  assert.equal(withNet("/campaigns", "mainnet"), "/campaigns?net=mainnet");
-  assert.equal(withNet("/campaigns?net=mainnet&x=1", "testnet"), "/campaigns?x=1");
-  assert.equal(withNet("/campaigns?x=1", "mainnet"), "/campaigns?x=1&net=mainnet");
-});
-
-test("apiBase falls back to the live hosts without a trailing slash", () => {
-  assert.equal(apiBase("testnet"), "https://testnet.35-154-253-246.sslip.io");
-  assert.equal(apiBase("mainnet"), "https://api.35-154-253-246.sslip.io");
+test("HEDERA_EVM asks the wallet for chain 296 on testnet and 295 on mainnet", () => {
+  assert.equal(parseInt(HEDERA_EVM.testnet.chainId, 16), 296);
+  assert.equal(parseInt(HEDERA_EVM.mainnet.chainId, 16), 295);
+  assert.equal(HEDERA_EVM.testnet.chainName, "Hedera Testnet");
+  assert.equal(HEDERA_EVM.mainnet.explorer, "https://hashscan.io/mainnet");
 });
