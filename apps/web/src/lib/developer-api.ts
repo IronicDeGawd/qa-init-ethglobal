@@ -17,6 +17,8 @@ export type Campaign = {
   payouts: { session: number; bug: Record<Severity, number> };
   endsAt: string;
   chainCampaignId: number;
+  /** The Hedera account that funded the campaign. Newer API only. */
+  developerAccountId?: string;
 };
 
 export type ReplayStep = { action: string; selector?: string; url?: string; value?: string };
@@ -313,8 +315,13 @@ export function sortCampaigns<T extends Pick<Campaign, "status" | "endsAt">>(lis
 }
 
 /** The one sentence at the top of the campaigns list. */
+const runsClause = (testRuns: number) =>
+  testRuns ? ` ${plural(testRuns, "test run")} ${testRuns === 1 ? "is" : "are"} listed separately at the bottom.` : "";
+const waitingClause = (needsYou: number) =>
+  needsYou ? ` ${plural(needsYou, "report")} ${needsYou === 1 ? "is" : "are"} waiting for a developer's decision.` : "";
+
 export function listSentence(list: readonly Pick<Campaign, "status" | "endsAt">[], needsYou: number, now: number, net: Net, testRuns = 0): string {
-  const runs = testRuns ? ` ${plural(testRuns, "test run")} ${testRuns === 1 ? "is" : "are"} listed separately at the bottom.` : "";
+  const runs = runsClause(testRuns);
   if (list.length === 0) return `There are no campaigns on ${net} yet.${runs}`;
   const live = list.filter((c) => isLive(c, now)).length;
   const ended = list.length - live;
@@ -322,8 +329,41 @@ export function listSentence(list: readonly Pick<Campaign, "status" | "endsAt">[
     live === 0
       ? `No campaign is running on ${net} right now; ${plural(ended, "campaign")} ${ended === 1 ? "has" : "have"} ended.`
       : `${plural(live, "campaign")} ${live === 1 ? "is" : "are"} running on ${net}${ended ? `, ${ended} ended` : ""}.`;
-  const waiting = needsYou ? ` ${plural(needsYou, "report")} ${needsYou === 1 ? "is" : "are"} waiting for a developer's decision.` : "";
-  return `${head}${waiting}${runs}`;
+  return `${head}${waitingClause(needsYou)}${runs}`;
+}
+
+/** A Hedera account id such as 0.0.1234567, trimmed, or null. */
+export function parseAccountId(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const v = input.trim();
+  return /^0\.0\.\d{1,12}$/.test(v) ? v : null;
+}
+
+/**
+ * The campaigns funded by one account. The API filters `?developer=` itself once it supports it; until then it ignores
+ * the parameter and sends every campaign, so filter here too when the rows say who funded them. `filtered` is false
+ * when no row carries `developerAccountId`: the list cannot be narrowed and is every campaign.
+ */
+export function campaignsOf<T extends Pick<Campaign, "developerAccountId">>(list: readonly T[], account: string): { list: T[]; filtered: boolean } {
+  if (list.length > 0 && !list.some((c) => typeof c.developerAccountId === "string")) return { list: [...list], filtered: false };
+  return { list: list.filter((c) => c.developerAccountId === account), filtered: true };
+}
+
+/** The one sentence at the top of the campaigns list when it shows a single developer's campaigns. */
+export function mineSentence(
+  account: string,
+  list: readonly Pick<Campaign, "status" | "endsAt">[],
+  needsYou: number,
+  now: number,
+  net: Net,
+  testRuns = 0,
+): string {
+  const runs = runsClause(testRuns);
+  if (list.length === 0) return `No campaign on ${net} was funded by ${account}.${runs}`;
+  const live = list.filter((c) => isLive(c, now)).length;
+  const parts = [live ? `${live} running` : "", list.length - live ? `${list.length - live} ended` : ""].filter(Boolean).join(", ");
+  const what = list.length === 1 ? "the one campaign" : `the ${list.length} campaigns`;
+  return `Showing ${what} funded by ${account} on ${net}: ${parts}.${waitingClause(needsYou)}${runs}`;
 }
 
 // ---------------------------------------------------------------- new campaign: form

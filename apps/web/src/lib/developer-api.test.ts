@@ -20,6 +20,9 @@ import {
   appHost,
   HEDERA_EVM,
   listSentence,
+  mineSentence,
+  parseAccountId,
+  campaignsOf,
   sortCampaigns,
   durationText,
   hashscanTxId,
@@ -215,6 +218,24 @@ test("listSentence counts running and ended campaigns and waiting reports", () =
   );
   assert.equal(appHost("https://shop.example.com/"), "shop.example.com");
   assert.equal(appHost("not a url"), "not a url");
+});
+
+test("My campaigns: account ids, filtering on the funder, and the sentence on top", () => {
+  assert.equal(parseAccountId(" 0.0.1234567 "), "0.0.1234567");
+  for (const bad of ["", "0.0.", "1.0.5", "0x12", "0.0.12a", undefined, ["0.0.1"]]) assert.equal(parseAccountId(bad), null);
+  const mine = { ...campaign, id: "a", developerAccountId: "0.0.5" };
+  const theirs = { ...campaign, id: "b", developerAccountId: "0.0.6" };
+  assert.deepEqual(campaignsOf([mine, theirs], "0.0.5"), { list: [mine], filtered: true });
+  assert.deepEqual(campaignsOf([], "0.0.5"), { list: [], filtered: true });
+  // An API that does not send the funder yet: nothing can be narrowed, the list is every campaign.
+  assert.deepEqual(campaignsOf([campaign], "0.0.5"), { list: [campaign], filtered: false });
+  const ended = { ...campaign, endsAt: "2026-12-01T00:00:00Z" };
+  assert.equal(mineSentence("0.0.5", [], 0, NOW_LIVE, "testnet"), "No campaign on testnet was funded by 0.0.5.");
+  assert.equal(
+    mineSentence("0.0.5", [campaign, ended], 1, NOW_LIVE, "testnet"),
+    "Showing the 2 campaigns funded by 0.0.5 on testnet: 1 running, 1 ended. 1 report is waiting for a developer's decision.",
+  );
+  assert.equal(mineSentence("0.0.5", [ended], 0, NOW_LIVE, "mainnet", 2), "Showing the one campaign funded by 0.0.5 on mainnet: 1 ended. 2 test runs are listed separately at the bottom.");
 });
 
 const FEES = { payoutFeeRate: 0.1, reportFeeUsdc: 0.05, bondUsdc: 0.5, slashUsdc: 0.1 };

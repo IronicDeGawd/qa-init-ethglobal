@@ -23,6 +23,7 @@ import {
   type InstallCheck,
   type RegisteredCampaign,
 } from "@/lib/developer-api";
+import { saveDeveloper } from "@/lib/developer-store";
 import { apiBase, NET_INFO, withNet, type Net } from "@/lib/network";
 import { accountIdFor, connectWallet, getWallet, readCall, sendAndWait, walletErrorText } from "./wallet";
 
@@ -105,6 +106,8 @@ export function NewCampaignForm({ net, agent }: { net: Net; agent: AgentInfo | n
       return;
     }
     sessionStorage.removeItem(fundedKey(net));
+    // Pre-fills "Show only campaigns funded by" on the campaigns list.
+    saveDeveloper(localStorage, net, developerAccountId);
     setStep("register", { state: "done" });
     setCreated(out.campaign);
   };
