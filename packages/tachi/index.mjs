@@ -3,6 +3,8 @@
 import { Interface, getAddress } from 'ethers';
 import { maxGasFeeSats, MAX_GAS_PER_EVM_CALL, MIN_GAS_PRICE, EVM_CHAIN_ID } from '@tachibtc/tachi-sdk-ts';
 
+export { contractAddress } from '@tachibtc/tachi-sdk-ts'; // address a deploy from (sender, nonce) creates
+
 export const RPC_URL = (process.env.TACHI_RPC_URL || 'https://rpc-signet.tachibtc.com').replace(/\/$/, '');
 export const EXPLORER = (process.env.TACHI_EXPLORER_URL || 'https://signet.tachibtcscan.com').replace(/\/$/, '');
 export const NETWORK = 'tachi-signet';

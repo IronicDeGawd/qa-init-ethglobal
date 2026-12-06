@@ -7,7 +7,9 @@
   "exports": {
     ".": "./index.mjs",
     "./chain": "./chain.mjs",
-    "./compile": "./compile.mjs"
+    "./client": "./client.mjs",
+    "./compile": "./compile.mjs",
+    "./signer": "./signer.mjs"
   },
   "scripts": {
     "test": "node --test"

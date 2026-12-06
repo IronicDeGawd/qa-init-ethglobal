@@ -1,0 +1,36 @@
+{
+  "network": "tachi-signet",
+  "chainId": "1413695561",
+  "rpc": "https://rpc-signet.tachibtc.com",
+  "explorer": "https://signet.tachibtcscan.com",
+  "token": "0xdf05702d13e06a0f6e78b40de297c05707c73d56",
+  "escrow": "0x6b71a9400da60a58b633641a13db04bfddf74cff",
+  "agent": "0x2bf7d4c59e2a96697e97082877ca13733a74cf2b",
+  "agentPubKey": "e294dba51b24721d4c36e62b6becbd5ec1b36dc034736a0930668326c4f71afd",
+  "treasury": "0x4661f87f20dd65cc20006e0c43d0ec60049a6414",
+  "keys": "seed phrase TACHI_MNEMONIC: agent m/84'/1'/0'/0/0 (deployer, token owner), treasury m/84'/1'/0'/0/2",
+  "deployTx": {
+    "token": {
+      "hash": "0bf4acb52b088efad7d5d9934958e492e1163e9f20573bf422b1a406527d7731",
+      "link": "https://signet.tachibtcscan.com/tx/0bf4acb52b088efad7d5d9934958e492e1163e9f20573bf422b1a406527d7731",
+      "height": 2104275,
+      "gasUsed": 404922,
+      "feeSats": 405
+    },
+    "escrow": {
+      "hash": "a30054bb209312cd7cf6089de22d7dfaa4400b56878e579b774b7dec7df3b150",
+      "link": "https://signet.tachibtcscan.com/tx/a30054bb209312cd7cf6089de22d7dfaa4400b56878e579b774b7dec7df3b150",
+      "height": 2104278,
+      "gasUsed": 843844,
+      "feeSats": 844
+    }
+  },
+  "links": {
+    "token": "https://signet.tachibtcscan.com/evm/contract/0xdf05702d13e06a0f6e78b40de297c05707c73d56",
+    "escrow": "https://signet.tachibtcscan.com/evm/contract/0x6b71a9400da60a58b633641a13db04bfddf74cff",
+    "agent": "https://signet.tachibtcscan.com/address/e294dba51b24721d4c36e62b6becbd5ec1b36dc034736a0930668326c4f71afd"
+  },
+  "compiler": { "solc": "0.8.39", "evmVersion": "cancun", "optimizer": { "enabled": true, "runs": 200 } },
+  "deployedAt": "2026-12-06T10:14:09.932Z",
+  "deployedBy": "spikes/tachi/core.mjs --send (full run with every transaction: spikes/tachi/core-run.json)"
+}
