@@ -2,12 +2,14 @@
 // `status` 0 means the request never got an answer (offline, DNS, CORS).
 
 /**
- * @param {{ status: number, error?: string }} failure
- * @param {'start' | 'report' | 'end' | 'events'} [action]
+ * @param {{ status: number, error?: string, code?: string }} failure
+ * @param {'start' | 'redeem' | 'report' | 'end' | 'events'} [action]
  */
-export function messageFor({ status, error = '' }, action = 'start') {
+export function messageFor({ status, error = '', code }, action = 'start') {
   const e = String(error || '').toLowerCase();
   if (status === 0) return 'Could not reach qa-init. Check your connection and try again.';
+  if (code === 'PASS_INVALID') return 'This sign-in link has expired or was already used. Start your session again on qa-init.';
+  if (code === 'ORIGIN_MISMATCH') return 'This sign-in link was made for another app. Start your session again on qa-init.';
   if (status === 402) {
     return action === 'report'
       ? 'Your tester bond is empty, so reports are paused. Stake the 0.50 USDC bond again on your tester page.'

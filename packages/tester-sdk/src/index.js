@@ -1,19 +1,22 @@
 // qa-init tester package. One call in your app:  init({ apiUrl, campaignId })
-// - on /tester: shows the sign-in for testers;
+// - on /tester: redeems the one-time pass qa-init's site sends (#qa-pass=…), or points testers to qa-init
+//   (with inAppSignIn: true, shows the old in-app sign-in form instead);
 // - anywhere else: does nothing unless this tab has an active tester session, then records it and shows the pill.
 import { SESSION_KEY, loadSession, clearSession, isExpired, useReport } from './core/session.js';
 import { messageFor } from './core/errors.js';
+import { readPass } from './core/pass.js';
 import { endSession, sendReport } from './api.js';
 import { startRecorder } from './recorder.js';
-import { mountSignIn, mountActiveNotice } from './ui/signin.js';
+import { mountSignIn, mountActiveNotice, mountRedeem, mountStartNotice } from './ui/signin.js';
 import { mountPill } from './ui/pill.js';
 import { removeHost } from './ui/dom.js';
 
 export const DEFAULTS = {
   testerPath: '/tester',
-  turnstileSiteKey: '1x00000000000000000000AA', // Cloudflare's always-pass test key; set your own for production
+  turnstileSiteKey: '1x00000000000000000000AA', // only used with inAppSignIn; Cloudflare's always-pass test key
   returnTo: '/',
   testerHomeUrl: undefined,
+  inAppSignIn: false,
 };
 
 let current = null;
@@ -36,7 +39,16 @@ export function init(options) {
   const onTesterPage = () => testerPathRe.test(location.pathname);
   const getSession = () => loadSession(storage, { campaignId: cfg.campaignId, apiUrl: cfg.apiUrl });
 
-  let recorder = null, pill = null, unmountPage = null, pageKind = null, timer = null, over = false;
+  let recorder = null, pill = null, unmountPage = null, pageKind = null, timer = null, over = false, pass = null;
+
+  // The pass leaves the address bar before anything else runs (no history entry, no screenshot, no copy-paste).
+  if (onTesterPage()) {
+    const found = readPass(location.hash);
+    if (found.pass) {
+      pass = found.pass;
+      history.replaceState(history.state, '', location.pathname + location.search + found.hash);
+    }
+  }
 
   function sessionOver(text) {
     over = true;
@@ -67,9 +79,12 @@ export function init(options) {
   function sync() {
     const s = over ? null : getSession();
     const tester = onTesterPage();
-    const want = tester ? (s ? 'active' : 'signin') : null;
+    // A pass wins over a session already in this tab: qa-init has just started a new one for this tester.
+    const want = tester ? (pass ? 'redeem' : s ? 'active' : cfg.inAppSignIn ? 'signin' : 'start') : null;
     if (want !== pageKind) {
       unmountPage?.(); unmountPage = null; pageKind = want;
+      if (want === 'redeem') unmountPage = mountRedeem(cfg, storage, pass);
+      if (want === 'start') unmountPage = mountStartNotice(cfg);
       if (want === 'signin') unmountPage = mountSignIn(cfg, storage);
       if (want === 'active') unmountPage = mountActiveNotice(cfg);
     }

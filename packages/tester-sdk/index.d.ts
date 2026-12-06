@@ -3,12 +3,17 @@ export interface QaInitOptions {
   apiUrl: string;
   /** The campaign this app is tested under (from the qa-init dashboard). */
   campaignId: string;
-  /** Cloudflare Turnstile site key. Defaults to Cloudflare's always-pass test key. */
+  /** Cloudflare Turnstile site key, used only with inAppSignIn. Defaults to Cloudflare's always-pass test key. */
   turnstileSiteKey?: string;
-  /** Path of the tester sign-in page. Default "/tester". */
+  /** Path of the tester page. Default "/tester". */
   testerPath?: string;
-  /** Where testers register and stake their bond; linked from the sign-in page. */
+  /** qa-init's tester page, where testers register, stake the bond and start sessions; linked from /tester. */
   testerHomeUrl?: string;
+  /**
+   * Default false: testers start sessions on qa-init's site, which sends them to /tester#qa-pass=… and the package
+   * redeems the pass. true: the old sign-in form (tester ID, key, Turnstile) on your own /tester page.
+   */
+  inAppSignIn?: boolean;
   /** Path to open after sign-in when the URL has no ?return=. Default "/". */
   returnTo?: string;
 }

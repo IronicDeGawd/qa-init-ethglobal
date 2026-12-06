@@ -1,7 +1,9 @@
-// The /tester page: tester ID, tester key, Cloudflare Turnstile, a BotD check and the consent note,
-// then POST /api/tester-sessions. Nothing is recorded on this page.
+// The /tester page. Default: testers start the session on qa-init's own site, which sends them back here with a
+// one-time pass in the fragment (mountRedeem); without a pass this page only points to qa-init (mountStartNotice).
+// With inAppSignIn: tester ID, tester key, Cloudflare Turnstile, a BotD check and the consent note, then
+// POST /api/tester-sessions (mountSignIn). Nothing is recorded on this page.
 import { h, getHost, strip } from './dom.js';
-import { startSession } from '../api.js';
+import { startSession, redeemPass } from '../api.js';
 import { messageFor } from '../core/errors.js';
 import { newSession, saveSession } from '../core/session.js';
 
@@ -115,6 +117,55 @@ export function mountSignIn(cfg, storage) {
   });
 
   return () => { page.remove(); slotted.remove(); if (window.turnstile && widgetId != null) { try { window.turnstile.remove(widgetId); } catch { /* gone */ } } };
+}
+
+const qaInitLink = (cfg, text) => (cfg.testerHomeUrl ? h('a', { class: 'btn', href: cfg.testerHomeUrl }, text) : null);
+
+/** Default /tester page without a pass or a session: no form, no Turnstile, just where to start. */
+export function mountStartNotice(cfg) {
+  const { root } = getHost();
+  const page = h('div', { class: 'page' },
+    h('div', { class: 'surf', role: 'region', 'aria-labelledby': 'qa-start-title' },
+      strip('Tester session', 'Not started'),
+      h('div', { class: 'body' },
+        h('h2', { id: 'qa-start-title' }, 'Start your session on qa-init'),
+        h('p', {}, 'Testers start sessions on the qa-init tester page: pick this app\'s campaign and press "Start session". It brings you back here, signed in.'),
+        qaInitLink(cfg, 'Open qa-init'))));
+  root.append(page);
+  return () => page.remove();
+}
+
+/**
+ * /tester#qa-pass=…: the fragment is already gone from the address bar. Runs BotD, trades the pass for the session
+ * token, saves the session like the in-app sign-in does and goes to the return path. On a refusal it says why and
+ * links back to qa-init.
+ */
+export function mountRedeem(cfg, storage, pass) {
+  const { root } = getHost();
+  const title = h('h2', { id: 'qa-redeem-title' }, 'Signing you in');
+  const msg = h('p', { role: 'status', 'aria-live': 'polite' }, 'Checking your sign-in link with qa-init.');
+  const body = h('div', { class: 'body' }, title, msg);
+  const page = h('div', { class: 'page' },
+    h('div', { class: 'surf', role: 'region', 'aria-labelledby': 'qa-redeem-title' }, strip('Tester session', 'Sign in'), body));
+  root.append(page);
+
+  let gone = false;
+  (async () => {
+    const r = await redeemPass(cfg.apiUrl, { pass, campaignId: cfg.campaignId, botd: await botCheck() });
+    if (gone) return;
+    if (r.ok && r.data?.sessionId && r.data?.token) {
+      saveSession(storage, newSession(r.data, { campaignId: cfg.campaignId, apiUrl: cfg.apiUrl }));
+      msg.textContent = 'Session started. Taking you to the app.';
+      location.assign(safeReturnPath(new URLSearchParams(location.search).get('return'), cfg.returnTo));
+      return;
+    }
+    title.textContent = 'This sign-in did not work';
+    msg.remove();
+    body.append(h('div', { class: 'alert', role: 'alert' }, messageFor(r.ok ? { status: 500, error: 'no session in response' } : r, 'redeem')));
+    const back = qaInitLink(cfg, 'Back to qa-init');
+    if (back) body.append(back);
+  })();
+  return () => { gone = true; page.remove(); };
 }
 
 /** Shown on /tester when a session is already running in this tab. */
