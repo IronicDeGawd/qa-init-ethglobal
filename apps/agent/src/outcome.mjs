@@ -25,6 +25,15 @@ export function moneyFromLedger(rows = []) {
   };
 }
 
+/**
+ * The flat report fee is charged only when a check really ran. A report on a session with no recorded actions
+ * outside the sign-in page gets no model call and no replay, so it is not charged.
+ */
+export function chargesReportFee(v) {
+  return !(v.verdict === 'INCONCLUSIVE' && !(v.evidence?.timeline?.length));
+}
+export const EMPTY_SESSION_REASON = 'Not verified: the session has no recorded actions outside the sign-in page. No fee charged.';
+
 const listMoved = (moved) => moved.map((r) => `${r.kind} ${r.tx_id}`).join(', ');
 
 /**

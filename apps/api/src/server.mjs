@@ -6,7 +6,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { bodyLimit } from 'hono/body-limit';
 import { serve } from '@hono/node-server';
-import { q, one, newId, sha256, enqueue, migrate } from '@qa-init/db';
+import { q, one, newId, sha256, enqueue, migrate, withTx } from '@qa-init/db';
 import { deployment, onchainCampaign, hasBond, evmOf, NETWORK, HASHSCAN } from '@qa-init/hedera';
 import { assertPublicUrl } from '@qa-init/netguard';
 import { reviewRefusal, chainRefusal, REVIEW_ERRORS, reportInputError, eventBatchError, capList, isJsonObject } from './rules.mjs';
@@ -18,6 +18,7 @@ const TURNSTILE_SECRET = process.env.TURNSTILE_SECRET || '1x00000000000000000000
 const SESSION_HOURS = 2;
 const MAX_REPORTS_PER_SESSION = 5;
 const MIN_EVENTS_FOR_SESSION_REVIEW = 20;
+const NO_EVENTS = 'this session has recorded nothing yet: use the app for a moment, then report the bug';
 const SKIP_CHAIN_CHECKS = process.env.SKIP_CHAIN_CHECKS === '1'; // local UI dev only
 const err = (c, status, message) => c.json({ error: message }, status);
 const BAD_JSON = 'request body must be a JSON object';
@@ -217,17 +218,26 @@ app.post('/api/reports', async (c) => {
   if (!s) return err(c, 401, 'invalid or expired session');
   const bad = reportInputError(b);
   if (bad) return err(c, 400, bad);
-  const { n } = await one('SELECT count(*)::int AS n FROM reports WHERE session_id=$1', [s.id]);
-  if (n >= MAX_REPORTS_PER_SESSION) return err(c, 429, `at most ${MAX_REPORTS_PER_SESSION} reports per session`);
+  if (!s.event_count) return err(c, 409, NO_EVENTS);
   const tester = await one('SELECT evm_address, blocked_reason FROM testers WHERE id=$1', [s.tester_id]);
   if (tester.blocked_reason) return err(c, 403, `tester is blocked: ${tester.blocked_reason}`);
   if (!SKIP_CHAIN_CHECKS && !(await hasBond(tester.evm_address).catch(() => false))) return err(c, 402, 'tester bond is empty');
-  const id = newId('r');
-  await q(`INSERT INTO reports (id, session_id, campaign_id, tester_id, title, expected, actual, at_ts)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-    [id, s.id, s.campaign_id, s.tester_id, b.title, b.expected ?? '', b.actual, b.atTimestamp ?? Date.now()]);
-  await enqueue('verify_report', { reportId: id });
-  return c.json({ reportId: id }, 201);
+  // The session row is locked while counting, so parallel posts cannot get past the cap. The job is queued in the
+  // same transaction: a report exists only with its job.
+  const out = await withTx(async (db) => {
+    const sess = (await db.query('SELECT event_count FROM sessions WHERE id=$1 FOR UPDATE', [s.id])).rows[0];
+    if (!sess?.event_count) return { status: 409, error: NO_EVENTS };
+    const { n } = (await db.query('SELECT count(*)::int AS n FROM reports WHERE session_id=$1', [s.id])).rows[0];
+    if (n >= MAX_REPORTS_PER_SESSION) return { status: 429, error: `at most ${MAX_REPORTS_PER_SESSION} reports per session` };
+    const id = newId('r');
+    await db.query(`INSERT INTO reports (id, session_id, campaign_id, tester_id, title, expected, actual, at_ts)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [id, s.id, s.campaign_id, s.tester_id, b.title, b.expected ?? '', b.actual, b.atTimestamp ?? Date.now()]);
+    await db.query('INSERT INTO jobs (kind, payload) VALUES ($1, $2)', ['verify_report', { reportId: id }]);
+    return { id };
+  });
+  if (out.error) return err(c, out.status, out.error);
+  return c.json({ reportId: out.id }, 201);
 });
 
 // ---------------------------------------------------------------- developer review

@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { joinErrors, moneyFromLedger, failedVerifyOutcome } from './outcome.mjs';
+import { joinErrors, moneyFromLedger, failedVerifyOutcome, chargesReportFee, EMPTY_SESSION_REASON } from './outcome.mjs';
+
+test('no report fee when the session had no recorded actions; a fee for every check that ran', () => {
+  assert.equal(chargesReportFee({ verdict: 'INCONCLUSIVE', evidence: { timeline: [] } }), false);
+  assert.equal(chargesReportFee({ verdict: 'INCONCLUSIVE', evidence: {} }), false);
+  assert.equal(chargesReportFee({ verdict: 'INCONCLUSIVE', evidence: { timeline: ['click #pay'], runLog: ['FAILED: click #pay'] } }), true);
+  for (const verdict of ['REPRODUCED', 'NOT_REPRODUCED']) assert.equal(chargesReportFee({ verdict, evidence: { timeline: ['click #pay'] } }), true);
+  assert.match(EMPTY_SESSION_REASON, /^Not verified: .*No fee charged\.$/);
+});
 
 const fee = { kind: 'FEE', amount_usd: '0.05', tx_id: '0.0.1@1.1', note: 'report fee' };
 const payout = { kind: 'PAYOUT', amount_usd: '3', tx_id: '0.0.1@2.2', note: 'high bug to 0.0.9' };

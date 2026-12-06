@@ -10,7 +10,7 @@ import { verifyReport, findDuplicate, reviewSession } from './verify.mjs';
 import * as chain from './chain.mjs';
 import * as secondOpinion from './second-opinion.mjs';
 import { ledgerRows } from './llm-pay.mjs';
-import { joinErrors, failedVerifyOutcome } from './outcome.mjs';
+import { joinErrors, failedVerifyOutcome, chargesReportFee, EMPTY_SESSION_REASON } from './outcome.mjs';
 
 const POLL_MS = 2000;
 const HCS_MSG_USD = 0.0008; // fixed HCS submit fee (USD-pegged), two messages per job
@@ -182,14 +182,17 @@ export async function handleVerifyReport(browser, { reportId }) {
     } catch (e) { console.error(`[${reportId}] no second opinion: ${e.message}`); }
   }
 
-  // 2. The verification happened: charge the flat report fee.
+  // 2. The verification happened: charge the flat report fee. Not when nothing was recorded (no check ran).
   const reportHash = sha256(`${report.id}|${report.title}|${report.actual}`);
   let feeOk = false;
-  try {
-    const fee = await chain.chargeReportFee(campaign.chain_campaign_id, reportHash);
-    txIds.push(fee.txId); feeOk = true; leftMicro -= chain.toMicro(chain.REPORT_FEE_USDC);
-    entries.push(await ledger('FEE', chain.REPORT_FEE_USDC, { ...ctx, txId: fee.txId, note: 'report fee' }));
-  } catch (e) { moneyErrors.push(`report fee: ${e.message}`); }
+  if (!chargesReportFee(v)) reason = EMPTY_SESSION_REASON;
+  else {
+    try {
+      const fee = await chain.chargeReportFee(campaign.chain_campaign_id, reportHash);
+      txIds.push(fee.txId); feeOk = true; leftMicro -= chain.toMicro(chain.REPORT_FEE_USDC);
+      entries.push(await ledger('FEE', chain.REPORT_FEE_USDC, { ...ctx, txId: fee.txId, note: 'report fee' }));
+    } catch (e) { moneyErrors.push(`report fee: ${e.message}`); }
+  }
 
   const verdictMsg = {
     type: 'qa-init/verdict', v: 1, agent: chain.dep.uaid ?? null, reportId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,
