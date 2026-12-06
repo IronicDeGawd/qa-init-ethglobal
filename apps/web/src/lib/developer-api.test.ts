@@ -10,6 +10,10 @@ import {
   encodeApprove,
   encodeBalanceOf,
   encodeCreateCampaign,
+  encodeStakeBond,
+  BOND_GAS,
+  SELECTOR,
+  stakeAccountProblem,
   isPrivateAddress,
   longZeroAddress,
   readInstallCheck,
@@ -319,6 +323,32 @@ test("wallet calldata matches the escrow ABI and the deployed addresses", () => 
   assert.equal(encodeCreateCampaign(TEN, 3600), "0x99fd22f1" + (10_000_000).toString(16).padStart(64, "0") + (3600).toString(16).padStart(64, "0"));
   assert.equal(encodeBalanceOf("0xAbC").length, 10 + 64);
   assert.equal(encodeAllowance("0x1", "0x2").length, 10 + 128);
+});
+
+test("bond staking calldata matches CampaignEscrow.sol and the ABI: approve 0.50 USDC, then stakeBond(500000)", () => {
+  const sol = readFileSync(new URL("../../../../contracts/src/CampaignEscrow.sol", import.meta.url), "utf8");
+  assert.match(sol, /function stakeBond\(uint256 amount\) external/);
+  assert.match(sol, /uint256 public constant BOND = 500_000;/);
+  const abi = JSON.parse(readFileSync(new URL("../../../../contracts/deployments/CampaignEscrow.abi.json", import.meta.url), "utf8")) as {
+    type: string;
+    name: string;
+    inputs: { type: string }[];
+  }[];
+  assert.deepEqual(abi.find((x) => x.type === "function" && x.name === "stakeBond")?.inputs.map((i) => i.type), ["uint256"]);
+  // keccak256("stakeBond(uint256)") starts 0x0f1c6ec6 (worked out with ethers; the audit lists the same selector).
+  assert.equal(SELECTOR.stakeBond, "0x0f1c6ec6");
+  const bond = toMicroUsdc(0.5);
+  assert.equal(bond, BigInt(500_000));
+  assert.equal(encodeStakeBond(bond), "0x0f1c6ec6" + (500_000).toString(16).padStart(64, "0"));
+  const dep = JSON.parse(readFileSync(new URL("../../../../contracts/deployments/testnet.json", import.meta.url), "utf8"));
+  assert.equal(encodeApprove(longZeroAddress(dep.escrowContractId), bond).slice(-64), (500_000).toString(16).padStart(64, "0"));
+  assert.equal(BOND_GAS, 1_000_000);
+});
+
+test("stakeAccountProblem refuses a wallet on another account than the tester's", () => {
+  assert.equal(stakeAccountProblem("0.0.5", "0.0.5"), null);
+  assert.match(stakeAccountProblem("0.0.6", "0.0.5") ?? "", /registered to 0\.0\.5/);
+  assert.match(stakeAccountProblem(null, "0.0.5") ?? "", /HBAR/);
 });
 
 test("campaignIdFromLogs reads the id from the escrow's CampaignCreated event only", () => {

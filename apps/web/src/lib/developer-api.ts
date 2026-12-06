@@ -525,7 +525,10 @@ export const SELECTOR = {
   allowance: "0xdd62ed3e", // allowance(address,address)
   balanceOf: "0x70a08231", // balanceOf(address)
   createCampaign: "0x99fd22f1", // createCampaign(uint256,uint64)
+  stakeBond: "0x0f1c6ec6", // stakeBond(uint256), checked with ethers' id() on 2026-12-06
 } as const;
+/** Gas for approve and stakeBond on the escrow (stakeBond pulls USDC through the HTS facade, about 1M is safe). */
+export const BOND_GAS = 1_000_000;
 /** topic0 of CampaignCreated(uint256 indexed id, address indexed developer, uint256, uint64, int64, address). */
 export const CAMPAIGN_CREATED_TOPIC = "0x531b9bb1ff62cb77ca3b180e1f926b37751c269422d407069bf8e94faa1f240c";
 
@@ -533,6 +536,19 @@ export const encodeApprove = (spender: string, amount: bigint) => `${SELECTOR.ap
 export const encodeAllowance = (owner: string, spender: string) => `${SELECTOR.allowance}${word(owner)}${word(spender)}`;
 export const encodeBalanceOf = (owner: string) => `${SELECTOR.balanceOf}${word(owner)}`;
 export const encodeCreateCampaign = (budget: bigint, durationSec: number) => `${SELECTOR.createCampaign}${uint(budget)}${uint(durationSec)}`;
+export const encodeStakeBond = (amount: bigint) => `${SELECTOR.stakeBond}${uint(amount)}`;
+
+/**
+ * Why a connected wallet must not stake for this tester, or null when it may. The escrow keys bonds by the sender's
+ * address, so a bond staked from another account would not count for this tester.
+ */
+export function stakeAccountProblem(walletAccountId: string | null, testerAccountId: string): string | null {
+  if (!walletAccountId) return "Connected, but Hedera does not know this address yet. Send it a little HBAR first so the account exists.";
+  if (walletAccountId !== testerAccountId) {
+    return `Your wallet is on account ${walletAccountId}, but this tester is registered to ${testerAccountId}. Switch to that account in your wallet and connect again; a bond staked from another account would not count.`;
+  }
+  return null;
+}
 
 /** The new campaign's id inside the escrow, read from the CampaignCreated event in the transaction receipt. */
 export function campaignIdFromLogs(logs: readonly { address?: string; topics?: readonly string[] }[], escrow: string): number | null {
