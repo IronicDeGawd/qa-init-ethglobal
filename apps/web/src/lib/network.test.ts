@@ -101,6 +101,8 @@ test("NET_INFO carries the plain meaning and the Hedera chain id", () => {
   assert.equal(NET_INFO.mainnet.meaning, "Main network: real USDC and HBAR");
   assert.equal(NET_INFO.testnet.chainId, 296);
   assert.equal(NET_INFO.mainnet.chainId, 295);
+  assert.equal(NET_INFO.testnet.escrow, "0.0.11741687");
+  assert.equal(NET_INFO.mainnet.escrow, "0.0.10978020");
 });
 
 test("hashscanUrl and mirrorApi point at the chosen network", () => {

@@ -68,13 +68,16 @@ export function netFromCookieHeader(cookie: string | null | undefined): Net | nu
 
 // ---------------------------------------------------------------- what each network is
 
-export const NET_INFO: Record<Net, { label: string; meaning: string; chainId: number; hashscan: string; mirror: string }> = {
+// `escrow` is the CampaignEscrow contract from contracts/deployments/<net>.json, for static links such as the landing
+// footer. Screens that move money read it live from GET /api/agent instead.
+export const NET_INFO: Record<Net, { label: string; meaning: string; chainId: number; hashscan: string; mirror: string; escrow: string }> = {
   testnet: {
     label: "Testnet",
     meaning: "Test network: play money, nothing here costs anything",
     chainId: 296,
     hashscan: "https://hashscan.io/testnet",
     mirror: "https://testnet.mirrornode.hedera.com",
+    escrow: "0.0.11741687",
   },
   mainnet: {
     label: "Mainnet",
@@ -82,6 +85,7 @@ export const NET_INFO: Record<Net, { label: string; meaning: string; chainId: nu
     chainId: 295,
     hashscan: "https://hashscan.io/mainnet",
     mirror: "https://mainnet-public.mirrornode.hedera.com",
+    escrow: "0.0.10978020",
   },
 };
 

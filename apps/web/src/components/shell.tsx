@@ -1,11 +1,13 @@
 "use client";
-// The app frame: navigation grouped by who you are, and the testnet / mainnet switch (kept in the URL as ?net=).
+// The app frame: navigation grouped by who you are, and the testnet / mainnet switch (kept in the URL as ?net=,
+// remembered in a cookie; see components/net.tsx and src/proxy.ts).
 // A route that wants the whole width (the landing page) wraps its content in <FullWidth>; the sidebar and top bar
 // then hide themselves with CSS, so nothing flashes and the route stays a server component.
 import { Suspense, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { NETS, parseNet, withNet, type Net } from "@/lib/network";
+import { usePathname, useSearchParams } from "next/navigation";
+import { parseNet, withNet, type Net } from "@/lib/network";
+import { NetLink, NetMeaning, NetMemory, NetworkSwitch } from "./net";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
@@ -31,6 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="group/shell grid min-h-screen md:grid-cols-[232px_minmax(0,1fr)] has-[[data-full-width]]:block">
+      <NetMemory />
       <aside
         className={cx(
           // Below md the menu opens as a panel under the top bar; from md up it is the sticky sidebar.
@@ -40,11 +43,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           open ? "flex" : "hidden",
         )}
       >
-        <Link href="/" className="hidden px-5 pt-5 pb-4 font-semibold md:block">
+        <NetLink href="/" className="hidden px-5 pt-5 pb-4 font-semibold md:block">
           qa-init
-        </Link>
+        </NetLink>
         <nav aria-label="Main" className="flex flex-col gap-5 px-3 py-4 md:py-2">
-          <Suspense fallback={<NavLinks pathname="" net="testnet" onNavigate={() => setOpen(false)} />}>
+          <Suspense fallback={<NavLinks pathname="" net={null} onNavigate={() => setOpen(false)} />}>
             <LiveNavLinks onNavigate={() => setOpen(false)} />
           </Suspense>
         </nav>
@@ -62,14 +65,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             {open ? "Close menu" : "Menu"}
           </button>
-          <Link href="/" className="font-semibold md:hidden">
+          <NetLink href="/" className="font-semibold md:hidden">
             qa-init
-          </Link>
+          </NetLink>
           <span className="flex-1" />
-          <Suspense fallback={<NetworkSwitchView net="testnet" onPick={() => {}} disabled />}>
-            <NetworkSwitch />
-          </Suspense>
+          <NetMeaning className="hidden text-right lg:inline" />
+          <NetworkSwitch />
         </header>
+        {/* Below lg the top bar has no room for the meaning, so it gets its own line: never hidden. */}
+        <div className="border-b border-line px-4 py-2 group-has-[[data-full-width]]/shell:hidden md:px-7 lg:hidden">
+          <NetMeaning />
+        </div>
         <main className="min-w-0 flex-1">{children}</main>
       </div>
     </div>
@@ -82,7 +88,9 @@ function LiveNavLinks({ onNavigate }: { onNavigate: () => void }) {
   return <NavLinks pathname={pathname} net={net} onNavigate={onNavigate} />;
 }
 
-function NavLinks({ pathname, net, onNavigate }: { pathname: string; net: Net; onNavigate: () => void }) {
+// `net` is null before hydration on prerendered pages; the bare paths then go through the proxy, which adds the
+// remembered network.
+function NavLinks({ pathname, net, onNavigate }: { pathname: string; net: Net | null; onNavigate: () => void }) {
   return NAV.map(({ group, items }) => (
     <div key={group} className="flex flex-col gap-0.5">
       <span className="px-2.5 pb-1 text-xs font-medium text-dim">{group}</span>
@@ -91,7 +99,7 @@ function NavLinks({ pathname, net, onNavigate }: { pathname: string; net: Net; o
         return (
           <Link
             key={item.href}
-            href={withNet(item.href, net)}
+            href={net ? withNet(item.href, net) : item.href}
             onClick={onNavigate}
             aria-current={on ? "page" : undefined}
             className={cx("rounded-lg px-2.5 py-2 text-sm", on ? "bg-raise text-text" : "text-mute hover:text-text")}
@@ -102,48 +110,4 @@ function NavLinks({ pathname, net, onNavigate }: { pathname: string; net: Net; o
       })}
     </div>
   ));
-}
-
-function NetworkSwitch() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const params = useSearchParams();
-  const net = parseNet(params.get("net"));
-  const pick = (next: Net) => {
-    if (next === net) return;
-    router.push(withNet(`${pathname}?${params.toString()}`, next));
-  };
-  return <NetworkSwitchView net={net} onPick={pick} />;
-}
-
-const NET_HINT: Record<Net, string> = {
-  testnet: "Testnet: free test money, for trying things out",
-  mainnet: "Mainnet: real USDC",
-};
-
-function NetworkSwitchView({ net, onPick, disabled }: { net: Net; onPick: (n: Net) => void; disabled?: boolean }) {
-  return (
-    <div role="group" aria-label="Network" className="flex items-center gap-2">
-      <span className="hidden text-[13px] text-dim sm:inline">{NET_HINT[net]}</span>
-      <div className="flex rounded-full border border-line p-0.5">
-        {NETS.map((n) => (
-          <button
-            key={n}
-            type="button"
-            disabled={disabled}
-            aria-pressed={n === net}
-            title={NET_HINT[n]}
-            onClick={() => onPick(n)}
-            className={cx(
-              "inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 font-mono text-xs font-medium",
-              n === net ? "bg-raise text-text" : "text-mute hover:text-text",
-            )}
-          >
-            {n === net ? <i aria-hidden className={cx("block size-1.5 rounded-full", n === "mainnet" ? "bg-wait" : "bg-ok")} /> : null}
-            {n}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
 }
