@@ -9,6 +9,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { parseNet, withNet, type Net } from "@/lib/network";
 import { NetLink, NetMeaning, NetMemory, NetworkSwitch } from "./net";
 import { MONO_LABEL } from "./ui";
+import { Mark } from "./logo";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
@@ -128,11 +129,11 @@ function NavLinks({ pathname, net, onNavigate }: { pathname: string; net: Net | 
   ));
 }
 
-/** The wordmark: a small blue square and the name. */
+/** The wordmark: the bracket-and-tick mark and the name. */
 export function Brand({ className }: { className?: string }) {
   return (
     <span className={cx("inline-flex items-center gap-2 text-[15px] font-medium tracking-[-0.01em]", className)}>
-      <i aria-hidden className="block size-2.5 bg-violet" />
+      <Mark className="size-[1.35em] shrink-0" />
       qa-init
     </span>
   );
