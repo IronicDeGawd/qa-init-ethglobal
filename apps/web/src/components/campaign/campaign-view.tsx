@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Card, VerdictTag } from "@/components/ui";
+import { Card, RailTag, VerdictTag } from "@/components/ui";
+import { railOf, showRailTag, tachiAddressUrl, tachiRail } from "@/lib/rail";
 import {
   appHost,
   DEFAULT_FEES,
@@ -67,6 +68,8 @@ export function CampaignView({
   const campaign =
     endsInMinutes != null && now != null ? { ...bundle.campaign, endsAt: new Date(now + endsInMinutes * 60_000).toISOString() } : bundle.campaign;
   const fees = agent?.fees ?? DEFAULT_FEES;
+  const rail = railOf(campaign);
+  const tachi = tachiRail(agent, net);
   // Before the clock is known, assume a funded campaign is live (the server render uses its own time).
   const live = now == null ? campaign.status === "FUNDED" : isLive(campaign, now);
   // Each report's money (paid, payout table, check fee) and whether a pending check is stuck, worked out once.
@@ -150,7 +153,14 @@ export function CampaignView({
               </a>
             </span>
           )}
-          <span className="font-mono">escrow campaign #{campaign.chainCampaignId}</span>
+          {showRailTag(net, campaign) ? <RailTag rail={rail} /> : null}
+          {rail === "tachi" && tachi?.escrow ? (
+            <a href={tachiAddressUrl(tachi, tachi.escrow)} target="_blank" rel="noreferrer" className="font-mono text-violet underline-offset-2 hover:underline">
+              escrow campaign #{campaign.chainCampaignId} on the Tachi explorer
+            </a>
+          ) : (
+            <span className="font-mono">escrow campaign #{campaign.chainCampaignId}</span>
+          )}
           <span className="font-mono">{net}</span>
           <button
             type="button"
@@ -165,7 +175,13 @@ export function CampaignView({
         </div>
       </header>
 
-      <BudgetSplit split={split} feeNote={feeNote} endNote={endNote} />
+      <BudgetSplit
+        split={split}
+        feeNote={feeNote}
+        endNote={endNote}
+        currency={rail === "tachi" ? "test USDC" : undefined}
+        where={rail === "tachi" ? "in escrow on Tachi Signet" : undefined}
+      />
 
       <section aria-labelledby="needs-h" className="flex flex-col gap-3">
         <SectionHead id="needs-h" title="Needs you" count={groups.needsYou.length}>

@@ -2,6 +2,7 @@
 // (type, default, API hosts, links) lives in ./network.ts. Kept free of React so it can be unit-tested with `node --test`.
 import { apiBase, NET_INFO, type Net } from "./network.ts";
 import { groupReports, type ReportLike } from "./reports.ts";
+import type { Rail, RailInfo } from "./rail.ts";
 
 // ---------------------------------------------------------------- API shapes (mirror packages/types and apps/api)
 
@@ -19,6 +20,8 @@ export type Campaign = {
   chainCampaignId: number;
   /** The Hedera account that funded the campaign. Newer API only. */
   developerAccountId?: string;
+  /** Where the money lives. Missing means Hedera. */
+  rail?: Rail;
 };
 
 export type ReplayStep = { action: string; selector?: string; url?: string; value?: string };
@@ -57,6 +60,7 @@ export type Report = {
   feeChargedUsdc?: number;
   /** When the report was sent, if the API says. */
   createdAt?: string;
+  rail?: Rail;
 };
 
 export type Session = {
@@ -78,6 +82,8 @@ export type AgentInfo = {
   verdictsTopicId: string;
   ledgerTopicId: string;
   fees: { payoutFeeRate: number; reportFeeUsdc: number; bondUsdc: number; slashUsdc: number };
+  /** Settlement rails this network offers. Missing means Hedera only. */
+  rails?: RailInfo[];
 };
 
 /** Used when /api/agent cannot be reached; the same values the API returns today. */
@@ -641,7 +647,9 @@ export async function postReview(net: Net, reportId: string, devToken: string, b
 
 export type RegisterCampaignReq = {
   appUrl: string;
+  /** A Hedera account id, or on the Tachi rail the developer's EVM address. */
   developerAccountId: string;
+  rail?: Rail;
   chainCampaignId: number;
   payouts: Campaign["payouts"];
   testAccount?: { username: string; password: string };
