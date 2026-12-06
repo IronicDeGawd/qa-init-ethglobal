@@ -42,13 +42,15 @@ export function init(options) {
   let recorder = null, pill = null, unmountPage = null, pageKind = null, timer = null, over = false, pass = null;
 
   // The pass leaves the address bar before anything else runs (no history entry, no screenshot, no copy-paste).
-  if (onTesterPage()) {
+  // Checked at init and on every sync, so a pass that arrives by a same-page fragment change is caught too.
+  function takePass() {
+    if (!onTesterPage()) return;
     const found = readPass(location.hash);
-    if (found.pass) {
-      pass = found.pass;
-      history.replaceState(history.state, '', location.pathname + location.search + found.hash);
-    }
+    if (!found.pass) return;
+    history.replaceState(history.state, '', location.pathname + location.search + found.hash);
+    if (found.pass !== pass) { pass = found.pass; unmountPage?.(); unmountPage = null; pageKind = null; }
   }
+  takePass();
 
   function sessionOver(text) {
     over = true;
@@ -77,6 +79,7 @@ export function init(options) {
   }
 
   function sync() {
+    takePass();
     const s = over ? null : getSession();
     const tester = onTesterPage();
     // A pass wins over a session already in this tab: qa-init has just started a new one for this tester.
