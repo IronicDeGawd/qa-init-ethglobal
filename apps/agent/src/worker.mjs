@@ -2,8 +2,9 @@
 //  verify_report    report fee -> replay + judge -> dedupe -> pay / slash / wait for developer -> HCS
 //  review_session   participation payout for a genuine tester session (once per tester per campaign)
 //  review_decision  developer's call on an INCONCLUSIVE report -> pay / slash -> HCS
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { q, one, sha256, claimJob, finishJob } from '@qa-init/db';
+import { q, one, sha256, claimJob, finishJob, migrate } from '@qa-init/db';
 import { mirror, sleep } from '@qa-init/hedera';
 import { verifyReport, findDuplicate, reviewSession } from './verify.mjs';
 import * as chain from './chain.mjs';
@@ -147,7 +148,7 @@ export async function handleVerifyReport(browser, { reportId }) {
   let leftMicro = left;
   if (oc.status !== 1 || leftMicro < chain.toMicro(chain.REPORT_FEE_USDC)) {
     const why = oc.status !== 1 ? 'campaign has ended on-chain' : 'campaign budget is used up';
-    await q("UPDATE reports SET verdict='INCONCLUSIVE', reason=$2, reviewed_by='agent' WHERE id=$1", [reportId, `Not verified: ${why}. No fee charged.`]);
+    await q("UPDATE reports SET verdict='INCONCLUSIVE', reason=$2, reviewed_by='agent', paid_usdc=0, fee_usdc=0 WHERE id=$1", [reportId, `Not verified: ${why}. No fee charged.`]);
     console.log(`[${reportId}] skipped — ${why}`);
     return;
   }
@@ -209,10 +210,10 @@ export async function handleVerifyReport(browser, { reportId }) {
   // job's failure path cannot reopen it for a second payout. One statement, so the report and the campaign's
   // spent total change together.
   await q(`WITH r AS (UPDATE reports SET verdict=$2, severity=$3, reason=$4, evidence=$5, payout_tx=$6, screenshot=$7, duplicate_of=$8,
-      reviewed_by='agent', money_error=$9 WHERE id=$1 RETURNING campaign_id)
+      reviewed_by='agent', money_error=$9, paid_usdc=$11, fee_usdc=$12 WHERE id=$1 RETURNING campaign_id)
     UPDATE campaigns SET spent_usdc = spent_usdc + $10 WHERE id = (SELECT campaign_id FROM r)`,
     [reportId, verdict, v.severity ?? null, reason, v.evidence, s.payoutTx, v.screenshot, duplicateOf, moneyError,
-      (feeOk ? chain.REPORT_FEE_USDC : 0) + s.spent]);
+      (feeOk ? chain.REPORT_FEE_USDC : 0) + s.spent, s.paid, feeOk ? chain.REPORT_FEE_USDC : 0]);
 
   // 5. Public record. A failure is added to money_error, never thrown.
   const pub = await publish({ verdictMsg: { ...verdictMsg, reason, moneyError }, verdictHash, payoutTx: s.payoutTx, entries, txIds, ctx });
@@ -241,11 +242,12 @@ export async function handleReviewDecision({ reportId, decision, severity, note 
   try { await settle({ campaign, tester, verdict: decision, severity, verdictHash, ctx, out: s }); }
   catch (e) { moneyError = settleError(decision, s, e); }
   // Store the decision and the money before publishing (see handleVerifyReport step 4).
-  await q(`WITH r AS (UPDATE reports SET verdict=$2, severity=$3, reason=$4, payout_tx=$5,
+  // The report fee (fee_usdc) was charged, or not, when the agent checked the report; a review only pays or slashes.
+  await q(`WITH r AS (UPDATE reports SET verdict=$2, severity=$3, reason=$4, payout_tx=$5, paid_usdc=$8,
         money_error = CASE WHEN $6::text IS NULL THEN money_error ELSE left(concat_ws('; ', money_error, $6::text), 500) END
       WHERE id=$1 RETURNING campaign_id)
     UPDATE campaigns SET spent_usdc = spent_usdc + $7 WHERE id = (SELECT campaign_id FROM r)`,
-    [reportId, decision, severity, reason, s.payoutTx, moneyError, s.spent]);
+    [reportId, decision, severity, reason, s.payoutTx, moneyError, s.spent, s.paid]);
   const pub = await publish({ verdictMsg: moneyError ? { ...verdictMsg, moneyError } : verdictMsg, verdictHash, payoutTx: s.payoutTx, entries: s.entries, txIds: s.txIds, ctx });
   await recordPublish(reportId, pub);
   console.log(`[${reportId}] developer review -> ${decision} | hcs #${pub.hcsSeq ?? 'none'}${moneyError ? ` | MONEY ERROR: ${moneyError}` : ''}`);
@@ -309,14 +311,18 @@ export async function runJob(browser, job) {
       try {
         const rows = (await q('SELECT kind, amount_usd, tx_id, note FROM ledger WHERE report_id=$1', [id])).rows;
         const o = failedVerifyOutcome(e.message, rows);
-        await q(`UPDATE reports SET verdict='INCONCLUSIVE', reason=$2, reviewed_by='agent', money_error=COALESCE($3, money_error)
-          WHERE id=$1 AND verdict='PENDING'`, [id, o.reason, o.moneyError]);
+        await q(`UPDATE reports SET verdict='INCONCLUSIVE', reason=$2, reviewed_by='agent', money_error=COALESCE($3, money_error),
+            paid_usdc=$4, fee_usdc=$5
+          WHERE id=$1 AND verdict='PENDING'`, [id, o.reason, o.moneyError, o.paidUsdc, o.feeUsdc]);
       } catch (err) { console.error(`[${id}] could not close the failed report: ${err.message}`); }
     }
   }
 }
 
 async function main() {
+  // The worker writes reports.paid_usdc / fee_usdc. The API applies this migration at start too; applying it here
+  // as well means the order the two units restart in cannot break the worker's writes (it is idempotent).
+  await migrate(await readFile(new URL('../../api/sql/004_report_money.sql', import.meta.url), 'utf8'));
   const browser = await chromium.launch({ args: ['--no-proxy-server'] });
   console.log(`qa-init agent on ${chain.dep.network}: escrow ${chain.dep.escrowContractId}, verdicts ${chain.dep.verdictsTopicId}`);
   let stop = false;

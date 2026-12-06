@@ -57,6 +57,10 @@ export type BugReport = {
   reviewedBy?: 'agent' | 'developer';
   payoutTx?: string; // Hedera transaction id
   hcsSeq?: number; // sequence number on the verdicts topic
+  moneyError?: string; // a fee, payout, slash or HCS record failed after the verdict; needs an operator
+  // What really moved, written by the agent. null = still pending, or a report older than these fields.
+  paidUsdc: number | null; // paid to the tester for this report (a capped payout shows the capped amount; 0 when unpaid)
+  feeChargedUsdc: number | null; // report fee charged to the campaign for this report (0 when none)
 };
 
 export type LedgerEntry = {

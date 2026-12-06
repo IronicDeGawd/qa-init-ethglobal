@@ -64,11 +64,14 @@ const campaignOut = (r) => r && ({
   id: r.id, appUrl: r.app_url, status: r.status, budgetUsdc: Number(r.budget_usdc), spentUsdc: Number(r.spent_usdc),
   payouts: r.payouts, endsAt: r.ends_at, chainCampaignId: r.chain_campaign_id,
 });
+// NUMERIC comes back from pg as a string; null stays null (report still pending, or older than the column).
+const money = (v) => (v === null || v === undefined ? null : Number(v));
 const reportOut = (r) => ({
   id: r.id, sessionId: r.session_id, title: r.title, expected: r.expected, actual: r.actual, verdict: r.verdict,
   severity: r.severity ?? undefined, reason: r.reason ?? undefined, evidence: r.evidence ?? undefined,
   payoutTx: r.payout_tx ?? undefined, hcsSeq: r.hcs_seq ?? undefined, duplicateOf: r.duplicate_of ?? undefined,
   reviewedBy: r.reviewed_by ?? undefined, moneyError: r.money_error ?? undefined, screenshotUrl: r.screenshot ? `/api/reports/${r.id}/screenshot` : undefined,
+  paidUsdc: money(r.paid_usdc), feeChargedUsdc: money(r.fee_usdc),
 });
 
 app.get('/health', (c) => c.json({ ok: true }));
@@ -246,7 +249,7 @@ app.get('/api/agent/pnl', async (c) => {
 });
 
 // ---------------------------------------------------------------- start
-for (const f of ['001_init.sql', '002_harden.sql', '003_tester_keys.sql']) await migrate(await readFile(new URL(`../sql/${f}`, import.meta.url), 'utf8'));
+for (const f of ['001_init.sql', '002_harden.sql', '003_tester_keys.sql', '004_report_money.sql']) await migrate(await readFile(new URL(`../sql/${f}`, import.meta.url), 'utf8'));
 const port = Number(process.env.API_PORT || 18790);
 // Loopback by default: a reverse proxy (Caddy) is the only public door. Set API_HOST=0.0.0.0 to expose it directly.
 const hostname = process.env.API_HOST || '127.0.0.1';
