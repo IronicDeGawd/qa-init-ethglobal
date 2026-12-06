@@ -84,6 +84,19 @@ Run on 2026-12-06, 8 of 8 checks passed. Full record: `docs/progress/runs/tachi-
 | Fake report: report fee, verdict NOT_REPRODUCED, slash 0.10 | success | fee [682335f0…](https://signet.tachibtcscan.com/tx/682335f078fa1194764307ad742885d892444bbacb66ed936f6f6fab7c07c77c), slash [59dab6f2…](https://signet.tachibtcscan.com/tx/59dab6f28a58c089d7fe929a68147dc8bd5d1a01647dcf29b4b691942901b96d) |
 | **Rejected:** the tester calls `payout` itself, reverted `NotAgent` | reverted | [4df8615b…](https://signet.tachibtcscan.com/tx/4df8615b1ecf02542bf6feee4a47689baa6b6960191fa430745cdbea4a9c79fc) |
 
+### Through the live pipeline, on the Tachi rail (`apps/agent/scripts/tachi-rail-live.mjs`)
+
+Run on 2026-12-06 against the testnet API and agent on the server, 7 of 7 checks passed. The campaign was funded
+with the CLI, registered with the API, and two reports were filed through the public API like any tester's.
+
+| Step | Result | Transaction |
+| --- | --- | --- |
+| Developer funds campaign #3 (6 tUSDC) with `qa-init-tachi fund` | success | [4212f47b…](https://signet.tachibtcscan.com/tx/4212f47b26233a78d4b0b1538b069ed99565a5149ae8c7b2ac56a11d135aefa2) |
+| Campaign registered with the API on the `tachi` rail | `c_f3688f080b1a5655` | [campaign page](https://qa-init.lowoniron.dev/campaigns/c_f3688f080b1a5655?net=testnet) |
+| Real bug: the agent's worker says REPRODUCED (high), pays 3 tUSDC on Tachi | success | [63613923…](https://signet.tachibtcscan.com/tx/6361392332d6d9de7687fc0b3c5739bc7a773efcf5eb4e4c6d7de4588990e886) |
+| The same verdict on the Hedera verdict topic | message 57 | topic `0.0.11741688` |
+| Fake report: NOT_REPRODUCED, nothing paid, 0.10 of the Tachi bond slashed | success | verdict topic message 58 |
+
 ## What the agent does on its own
 
 In `tachi-e2e.mjs`, after the developer and tester have done their parts, no person is involved:
