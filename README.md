@@ -17,6 +17,13 @@ Built for **ETHGlobal Agentic Markets (December 2026)**, Hedera's **Most Profita
 | APIs | `https://qa-init.lowoniron.dev/testnet` and `/mainnet` |
 | Contracts, topics, accounts | [`docs/deployments.md`](docs/deployments.md) |
 
+## Also on Bitcoin (Tachi Signet)
+
+A separate **test deployment**, not part of the Hedera product above: the same escrow rules run on Tachi, an EVM
+on Bitcoin Signet, with gas paid in sats and a test token. The agent's verifier decides, and the Tachi escrow
+pays or slashes. Contracts, transaction links, what the agent does on its own, what is mocked, the security note
+and setup steps: [`docs/tachi.md`](docs/tachi.md).
+
 ## How it works
 
 1. **A developer funds a campaign.** They add the `qa-init` package to their web app and put a USDC budget into
@@ -167,4 +174,5 @@ Tests: `corepack pnpm test` inside `packages/x402`, `packages/netguard`, `packag
 
 - [`docs/architecture.md`](docs/architecture.md): how the parts fit together
 - [`docs/deployments.md`](docs/deployments.md): every contract, topic, account and address
+- [`docs/tachi.md`](docs/tachi.md): the separate Tachi Signet test deployment
 - [`docs/progress/log.md`](docs/progress/log.md): what was built and proven, in order
