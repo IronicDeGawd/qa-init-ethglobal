@@ -55,3 +55,19 @@ export function failedVerifyOutcome(message, ledgerRows) {
     paidUsdc, feeUsdc, moneyMoved: true,
   };
 }
+
+/**
+ * What the worker writes, on start, for a verify_report job it finds still marked running (the process died
+ * mid-check). It is never re-run: the fee or the payout may have gone out without reaching the ledger yet.
+ */
+export function restartedVerifyOutcome(ledgerRows) {
+  const { moved, paidUsdc, feeUsdc } = moneyFromLedger(ledgerRows);
+  return {
+    reason: 'Not verified: the agent restarted during the check. An operator must look at it before anything else happens: money may have moved.',
+    moneyError: `agent restarted mid-check: an operator must confirm on-chain whether a fee or payout went out${moved.length ? ` (booked: ${listMoved(moved)})` : ''}`.slice(0, MAX_TEXT),
+    paidUsdc, feeUsdc,
+  };
+}
+
+export const RESTARTED_DECISION_ERROR = 'agent restarted while applying the developer decision: an operator must confirm on-chain whether a payout or slash went out';
+export const RESTARTED_SESSION_REASON = 'agent restarted during the review: an operator must check whether the session reward was paid';

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { joinErrors, moneyFromLedger, failedVerifyOutcome, chargesReportFee, EMPTY_SESSION_REASON } from './outcome.mjs';
+import { joinErrors, moneyFromLedger, failedVerifyOutcome, chargesReportFee, EMPTY_SESSION_REASON, restartedVerifyOutcome,
+  RESTARTED_DECISION_ERROR, RESTARTED_SESSION_REASON } from './outcome.mjs';
 
 test('no report fee when the session had no recorded actions; a fee for every check that ran', () => {
   assert.equal(chargesReportFee({ verdict: 'INCONCLUSIVE', evidence: { timeline: [] } }), false);
@@ -59,6 +60,21 @@ test('a slash counts as money moved', () => {
   const o = failedVerifyOutcome('db down', [{ kind: 'SLASH', amount_usd: '0.1', tx_id: '0.0.1@4.4', note: 'bond slash' }]);
   assert.equal(o.moneyMoved, true);
   assert.equal(o.paidUsdc, 0);
+});
+
+test('a check interrupted by a restart goes to an operator, never back to review or to a re-run', () => {
+  const none = restartedVerifyOutcome([llmPaid]);
+  assert.match(none.reason, /^Not verified: the agent restarted during the check/);
+  assert.match(none.reason, /operator must look/);
+  assert.match(none.moneyError, /^agent restarted mid-check/);
+  assert.doesNotMatch(none.moneyError, /booked:/);
+  assert.equal(none.paidUsdc, 0);
+  const paid = restartedVerifyOutcome([fee, payout, payoutFee]);
+  assert.match(paid.moneyError, /booked: FEE 0\.0\.1@1\.1, PAYOUT 0\.0\.1@2\.2, FEE 0\.0\.1@2\.2/);
+  assert.equal(paid.paidUsdc, 3);
+  assert.equal(paid.feeUsdc, 0.05);
+  assert.match(RESTARTED_DECISION_ERROR, /operator/);
+  assert.match(RESTARTED_SESSION_REASON, /operator/);
 });
 
 test('the error text in the reason is capped', () => {

@@ -10,7 +10,8 @@ import { verifyReport, findDuplicate, reviewSession } from './verify.mjs';
 import * as chain from './chain.mjs';
 import * as secondOpinion from './second-opinion.mjs';
 import { ledgerRows } from './llm-pay.mjs';
-import { joinErrors, failedVerifyOutcome, chargesReportFee, EMPTY_SESSION_REASON } from './outcome.mjs';
+import { joinErrors, failedVerifyOutcome, chargesReportFee, EMPTY_SESSION_REASON, restartedVerifyOutcome,
+  RESTARTED_DECISION_ERROR, RESTARTED_SESSION_REASON } from './outcome.mjs';
 
 const POLL_MS = 2000;
 const HCS_MSG_USD = 0.0008; // fixed HCS submit fee (USD-pegged), two messages per job
@@ -322,22 +323,55 @@ export async function runJob(browser, job) {
   }
 }
 
+/**
+ * On start: jobs still marked running belong to a worker that died mid-job (one agent per database). They are
+ * marked failed and never re-run, because money may already have moved; what they touched goes to an operator.
+ */
+async function recoverInterrupted() {
+  const jobs = (await q(`UPDATE jobs SET status='failed', error='agent restarted while this job was running; not re-run', updated_at=now()
+    WHERE status='running' RETURNING id, kind, payload`)).rows;
+  for (const job of jobs) {
+    const { reportId, sessionId } = job.payload ?? {};
+    if (job.kind === 'verify_report' && reportId) {
+      const o = restartedVerifyOutcome((await q('SELECT kind, amount_usd, tx_id, note FROM ledger WHERE report_id=$1', [reportId])).rows);
+      await q(`UPDATE reports SET verdict='INCONCLUSIVE', reason=$2, reviewed_by='agent', money_error=left(concat_ws('; ', money_error, $3::text), 500),
+          paid_usdc=$4, fee_usdc=$5
+        WHERE id=$1 AND verdict='PENDING'`, [reportId, o.reason, o.moneyError, o.paidUsdc, o.feeUsdc]);
+    } else if (job.kind === 'review_decision' && reportId) {
+      await q(`UPDATE reports SET money_error=left(concat_ws('; ', money_error, $2::text), 500) WHERE id=$1 AND verdict='INCONCLUSIVE'`,
+        [reportId, RESTARTED_DECISION_ERROR]);
+    } else if (job.kind === 'review_session' && sessionId) {
+      await q("UPDATE sessions SET verdict='REJECTED', review_reason=$2 WHERE id=$1 AND verdict IS NULL", [sessionId, RESTARTED_SESSION_REASON]);
+    }
+    console.error(`job ${job.id} (${job.kind} ${reportId ?? sessionId ?? ''}) was running when the agent stopped: marked failed, needs an operator`);
+  }
+}
+
 async function main() {
   // The worker writes reports.paid_usdc / fee_usdc. The API applies this migration at start too; applying it here
   // as well means the order the two units restart in cannot break the worker's writes (it is idempotent).
   await migrate(await readFile(new URL('../../api/sql/004_report_money.sql', import.meta.url), 'utf8'));
+  await recoverInterrupted();
   const browser = await chromium.launch({ args: ['--no-proxy-server'] });
   console.log(`qa-init agent on ${chain.dep.network}: escrow ${chain.dep.escrowContractId}, verdicts ${chain.dep.verdictsTopicId}`);
   let stop = false;
   process.on('SIGTERM', () => { stop = true; });
   process.on('SIGINT', () => { stop = true; });
+  // A crashed Chromium is never relaunched in-process. The job in hand finishes through its normal error path (no
+  // kill in the middle of a payment), then the worker exits non-zero so systemd (Restart=on-failure) starts a fresh one.
+  let browserGone = false;
+  browser.on('disconnected', () => {
+    if (stop) return;
+    console.error('browser disconnected: stopping after the current job so the service restarts the agent');
+    browserGone = true; stop = true;
+  });
   while (!stop) {
     const job = await claimJob().catch((e) => { console.error('claim', e.message); return null; });
     if (!job) { await sleep(POLL_MS); continue; }
     await runJob(browser, job);
   }
-  await browser.close();
-  process.exit(0);
+  await browser.close().catch(() => {});
+  process.exit(browserGone ? 1 : 0);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main();
