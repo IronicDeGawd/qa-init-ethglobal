@@ -5,7 +5,7 @@ import { apiBase, hashscanUrl, mirrorApi, type Net } from "./network.ts";
 
 // ---------------------------------------------------------------- shapes (as the live API returns them)
 
-export type LedgerKind = "FEE" | "PAYOUT" | "SLASH" | "REFUND" | "LLM_COST" | "GAS_COST" | "COMPUTE_COST";
+export type LedgerKind = "FEE" | "PAYOUT" | "SLASH" | "REFUND" | "LLM_COST" | "GAS_COST" | "COMPUTE_COST" | "INPUT_COST";
 export type LedgerEntry = { at: string; kind: LedgerKind; amountUsd: number; txId?: string; hcsSeq?: number; note?: string };
 export type AgentPnl = {
   revenueUsd: number;
@@ -220,7 +220,8 @@ export type KindGroup = "revenue" | "cost" | "passthrough";
 export const KIND_INFO: Record<LedgerKind, { label: string; group: KindGroup; explain: string }> = {
   FEE: { label: "Fees", group: "revenue", explain: "0.05 USDC per report checked, plus 10% on top of every payout to a tester" },
   SLASH: { label: "Slashed bonds", group: "revenue", explain: "0.10 USDC taken from a tester's bond when a report could not be reproduced" },
-  LLM_COST: { label: "Model calls", group: "cost", explain: "the AI that plans each replay and judges what it saw" },
+  LLM_COST: { label: "Model calls", group: "cost", explain: "the AI that plans each replay and judges what it saw; where a transaction is shown, the agent paid for the call on Hedera" },
+  INPUT_COST: { label: "Bought from other services", group: "cost", explain: "second opinions on undecided reports, bought over x402 from the agent's own Hedera account" },
   GAS_COST: { label: "Network fees", group: "cost", explain: "Hedera fees for contract calls and public log messages" },
   COMPUTE_COST: { label: "Compute", group: "cost", explain: "the browser machine that runs the replays" },
   PAYOUT: { label: "Paid to testers", group: "passthrough", explain: "moved from a developer's budget to a tester; not the agent's money" },
@@ -241,7 +242,7 @@ export type KindRow = { kind: LedgerKind; label: string; explain: string; group:
  * `share` is the row's size relative to revenue (0..1), for drawing a bar; pass-through rows are not compared.
  */
 export function kindRows(pnl: AgentPnl): KindRow[] {
-  const order: LedgerKind[] = ["FEE", "SLASH", "LLM_COST", "GAS_COST", "COMPUTE_COST", "PAYOUT", "REFUND"];
+  const order: LedgerKind[] = ["FEE", "SLASH", "LLM_COST", "INPUT_COST", "GAS_COST", "COMPUTE_COST", "PAYOUT", "REFUND"];
   const base = pnl.revenueUsd > 0 ? pnl.revenueUsd : Math.max(pnl.costsUsd, 1e-9);
   return order.flatMap((kind) => {
     const k = pnl.byKind[kind];
@@ -277,6 +278,9 @@ export function describeEntry(e: LedgerEntry): EntryReading {
     case "REFUND":
       return { what: note || "Returned unspent budget to a developer", who: "developer" };
     case "LLM_COST":
+      // Paid on Hedera to the team's own LLM treasury: "<what>: <model> call paid to the LLM treasury 0.0.x over x402 (...)".
+      if ((m = /^(.*?): (\S+) call paid to the LLM treasury (0\.0\.\d+)/i.exec(note)))
+        return { what: `Paid the team's LLM treasury on Hedera for a model call (${/^session review/i.test(m[1]) ? "reviewing a session" : "checking a report"}, ${m[2]})`, who: `LLM treasury ${m[3]}` };
       if ((m = /^session review (\S+)/i.exec(note))) return { what: "Paid for the model call that reviewed a session", who: "model provider" };
       if (/plan|judge/i.test(note)) return { what: "Paid for the model calls that planned a replay and judged it", who: "model provider" };
       return { what: note || "Model call", who: "model provider" };
@@ -286,6 +290,9 @@ export function describeEntry(e: LedgerEntry): EntryReading {
       return { what: note || "Network fees", who: "Hedera" };
     case "COMPUTE_COST":
       return { what: note || "Paid for replay compute", who: "compute provider" };
+    case "INPUT_COST":
+      if ((m = /^second opinion from (\S+) over x402/i.exec(note))) return { what: "Bought a second opinion on a report from another service, over x402", who: m[1] };
+      return { what: note || "Bought an input from another service", who: "other service" };
   }
 }
 

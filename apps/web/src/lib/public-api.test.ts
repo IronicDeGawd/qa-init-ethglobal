@@ -93,6 +93,24 @@ test("describeEntry reads the notes the agent writes", () => {
   assert.equal(describeEntry(e("FEE", "something new")).what, "something new");
 });
 
+test("describeEntry reads the inputs the agent pays for on Hedera", () => {
+  const e = (kind: LedgerEntry["kind"], note: string): LedgerEntry => ({ at: "", kind, amountUsd: 0, note });
+  assert.deepEqual(describeEntry(e("LLM_COST", "Sonnet plan + Haiku judge: claude-haiku-5-5 call paid to the LLM treasury 0.0.11756795 over x402 (20012008 of 0.0.0)")),
+    { what: "Paid the team's LLM treasury on Hedera for a model call (checking a report, claude-haiku-5-5)", who: "LLM treasury 0.0.11756795" });
+  assert.match(describeEntry(e("LLM_COST", "session review s_42b9: claude-haiku-5-5 call paid to the LLM treasury 0.0.11756795 over x402 (1 of 0.0.0)")).what, /reviewing a session/);
+  assert.deepEqual(describeEntry(e("INPUT_COST", "second opinion from api.rhizo.reza.dev over x402 (6123675 of 0.0.0)")),
+    { what: "Bought a second opinion on a report from another service, over x402", who: "api.rhizo.reza.dev" });
+  assert.equal(describeEntry(e("INPUT_COST", "")).who, "other service");
+});
+
+test("kindRows lists bought inputs as a cost, after model calls", () => {
+  const rows = kindRows({ ...pnl, byKind: { ...pnl.byKind, INPUT_COST: { kind: "INPUT_COST", usd: -0.00306, n: 1 } } });
+  assert.deepEqual(rows.map((r) => r.kind), ["FEE", "SLASH", "LLM_COST", "INPUT_COST", "GAS_COST", "PAYOUT"]);
+  const input = rows.find((r) => r.kind === "INPUT_COST");
+  assert.equal(input?.group, "cost");
+  assert.ok((input?.usd ?? 0) < 0);
+});
+
 test("entryAmount signs money from the agent's side and leaves pass-through unsigned", () => {
   assert.deepEqual(entryAmount({ at: "", kind: "SLASH", amountUsd: 0.1 }), { text: "+$0.10", tone: "ok" });
   assert.deepEqual(entryAmount({ at: "", kind: "GAS_COST", amountUsd: -0.0107 }), { text: "-$0.01", tone: "no" });
