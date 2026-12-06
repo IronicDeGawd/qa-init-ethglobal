@@ -4,8 +4,11 @@
 export type Verdict = 'PENDING' | 'REPRODUCED' | 'NOT_REPRODUCED' | 'INCONCLUSIVE' | 'DUPLICATE';
 export type SessionVerdict = 'ACCEPTED' | 'REJECTED'; // participation reward review
 export type Severity = 'low' | 'medium' | 'high';
+/** Where a campaign's money lives. Tachi tx ids are 64 hex chars (no '@'): https://signet.tachibtcscan.com/tx/<hash> */
+export type Rail = 'hedera' | 'tachi';
 
 export type Campaign = {
+  rail: Rail;
   id: string;
   appUrl: string;
   status: 'DRAFT' | 'FUNDED' | 'ENDED';
@@ -23,7 +26,16 @@ export type Tester = {
   bondUsdc: number;
   earnedUsdc: number;
   ensName?: string; // Phase 3
+  tachiAddress: string | null; // lower-case EVM address on Tachi, set with PUT /api/testers/:id/tachi-address
+  tachiBonded: boolean | null; // live hasBond on the Tachi escrow; null when the rail is off, no address, or the read failed
 };
+
+/** PUT /api/testers/:id/tachi-address -> Tester. 400 bad address, 403 wrong key, 409 address used by another tester. */
+export type SetTachiAddressReq = { testerKey: string; tachiAddress: string };
+export type SetTachiAddressRes = Tester;
+
+/** 409 from POST /api/tester-sessions on a tachi campaign. */
+export type TachiSessionError = { error: string; code: 'TACHI_ADDRESS_REQUIRED' | 'TACHI_BOND_REQUIRED' };
 
 export type Session = {
   id: string;
@@ -37,6 +49,7 @@ export type Session = {
 
 export type BugReport = {
   id: string;
+  rail: Rail; // the campaign's rail: payoutTx is a Hedera tx id or a Tachi tx hash
   sessionId: string;
   title: string;
   expected: string;
@@ -67,8 +80,8 @@ export type BugReport = {
 export type TesterReport = BugReport & { campaignId: string; appUrl: string };
 export type TesterReportsRes = TesterReport[];
 
-/** GET /api/campaigns?developer=0.0.x: only campaigns funded by that Hedera account (exact match). Without it, all. */
-export type CampaignListQuery = { developer?: string };
+/** GET /api/campaigns?developer=0.0.x (or a Tachi 0x address)&rail=: filters are optional; 400 for an unknown rail. */
+export type CampaignListQuery = { developer?: string; rail?: Rail };
 export type CampaignListRes = Campaign[];
 
 export type LedgerEntry = {
@@ -101,9 +114,10 @@ export type CreateReportRes = { reportId: string };
 // Flow: developer approves USDC and calls CampaignEscrow.createCampaign(budget, duration) from their wallet,
 // reads the new id (campaignCount), then registers it here. Budget and end time are read from the chain.
 export type CreateCampaignReq = {
+  rail?: Rail; // default 'hedera'; 'tachi' only when the API lists it in GET /api/agent rails
   appUrl: string;
-  developerAccountId: string; // must be the account that funded the on-chain campaign
-  chainCampaignId: number;
+  developerAccountId: string; // must be the account that funded the on-chain campaign (on tachi: its 0x EVM address)
+  chainCampaignId: number; // id in CampaignEscrow (hedera) or TachiCampaignEscrow (tachi)
   testAccount?: { username: string; password: string };
   payouts: Campaign['payouts'];
   endsAt: string;
@@ -118,5 +132,9 @@ export type AgentInfo = {
   network: 'testnet' | 'mainnet'; escrowContractId: string; usdcTokenId: string;
   verdictsTopicId: string; ledgerTopicId: string; agentProfileTopicId?: string; uaid?: string; // HCS-14 Universal Agent ID
   fees: { payoutFeeRate: number; reportFeeUsdc: number; bondUsdc: number; slashUsdc: number };
+  rails: RailInfo[]; // always hedera; tachi only when the server runs with TACHI_RAIL=1
 };
+export type RailInfo =
+  | { id: 'hedera' }
+  | { id: 'tachi'; network: 'tachi-signet'; chainId: string; escrow: string; token: string; explorer: string; agentEvm: string };
 export type AgentPnl = { revenueUsd: number; costsUsd: number; profitUsd: number; paidToTestersUsd: number; reportsVerified: number };

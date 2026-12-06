@@ -19,10 +19,10 @@ Built for **ETHGlobal Agentic Markets (December 2026)**, Hedera's **Most Profita
 
 ## Also on Bitcoin (Tachi Signet)
 
-A separate **test deployment**, not part of the Hedera product above: the same escrow rules run on Tachi, an EVM
-on Bitcoin Signet, with gas paid in sats and a test token. The agent's verifier decides, and the Tachi escrow
-pays or slashes. Contracts, transaction links, what the agent does on its own, what is mocked, the security note
-and setup steps: [`docs/tachi.md`](docs/tachi.md).
+On the testnet stack a campaign can settle on a second **rail**: Tachi, an EVM on Bitcoin Signet, with gas paid
+in sats and a test token. Same API, same agent, same verifier; the Tachi escrow pays or slashes, and verdicts still
+go to the Hedera topics. Funding and staking use a command-line tool (no browser wallet signs on Tachi). Rail,
+CLI, contracts, transaction links, what is mocked and the security note: [`docs/tachi.md`](docs/tachi.md).
 
 ## How it works
 
@@ -174,5 +174,5 @@ Tests: `corepack pnpm test` inside `packages/x402`, `packages/netguard`, `packag
 
 - [`docs/architecture.md`](docs/architecture.md): how the parts fit together
 - [`docs/deployments.md`](docs/deployments.md): every contract, topic, account and address
-- [`docs/tachi.md`](docs/tachi.md): the separate Tachi Signet test deployment
+- [`docs/tachi.md`](docs/tachi.md): Tachi Signet as a settlement rail
 - [`docs/progress/log.md`](docs/progress/log.md): what was built and proven, in order

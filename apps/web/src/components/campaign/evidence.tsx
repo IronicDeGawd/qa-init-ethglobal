@@ -1,8 +1,9 @@
 // What the agent saw when it checked one report: the two step traces side by side, its screenshot, errors and money.
 import type { ReactNode } from "react";
-import { HashScanLink, VerdictTag } from "@/components/ui";
-import { hashscanTxId, pairSteps, type ReadReport } from "@/lib/developer-api";
+import { HashScanLink, TxLink, VerdictTag } from "@/components/ui";
+import { pairSteps, type ReadReport } from "@/lib/developer-api";
 import type { Net } from "@/lib/network";
+import { txExplorerName } from "@/lib/rail";
 import { moneySummary, plainOutcome, reportLabel } from "@/lib/reports";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
@@ -149,9 +150,9 @@ export function Evidence({
         </span>
         <span className="flex flex-wrap gap-x-4 gap-y-1">
           {report.payoutTx ? (
-            <HashScanLink network={net} kind="transaction" id={hashscanTxId(report.payoutTx)}>
-              Payment on HashScan
-            </HashScanLink>
+            <TxLink network={net} txId={report.payoutTx} rail={report.rail}>
+              Payment on {txExplorerName(report.payoutTx, report.rail)}
+            </TxLink>
           ) : null}
           {report.hcsSeq != null && verdictsTopicId ? (
             <HashScanLink network={net} kind="topic" id={verdictsTopicId}>

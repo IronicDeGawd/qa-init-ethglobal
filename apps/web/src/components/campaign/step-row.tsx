@@ -1,6 +1,6 @@
 // One numbered wallet step with its real state: shared by the new-campaign form and the bond staking on /test.
 import type { ReactNode } from "react";
-import { HashScanLink } from "@/components/ui";
+import { TxLink } from "@/components/ui";
 import type { Net } from "@/lib/network";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
@@ -30,9 +30,10 @@ export function StepRow({ n, title, hint, step, action, net }: { n: number; titl
           {step.tx ? (
             <>
               {" "}
-              <HashScanLink network={net} kind="transaction" id={step.tx}>
+              {/* Wallet steps always move money on Hedera, and a wallet's EVM hash looks like a Tachi id. */}
+              <TxLink network={net} txId={step.tx} rail="hedera">
                 View on HashScan
-              </HashScanLink>
+              </TxLink>
             </>
           ) : null}
         </span>

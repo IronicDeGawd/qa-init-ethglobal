@@ -9,8 +9,10 @@ import { serve } from '@hono/node-server';
 import { q, one, newId, sha256, enqueue, migrate, withTx } from '@qa-init/db';
 import { deployment, onchainCampaign, hasBond, evmOf, NETWORK, HASHSCAN } from '@qa-init/hedera';
 import { assertPublicUrl } from '@qa-init/netguard';
-import { reviewRefusal, chainRefusal, REVIEW_ERRORS, reportInputError, eventBatchError, capList, isJsonObject } from './rules.mjs';
-import { campaignOut, reportOut, testerReportOut, campaignListQuery, TESTER_REPORTS_LIMIT } from './out.mjs';
+import { reviewRefusal, chainRefusal, REVIEW_ERRORS, reportInputError, eventBatchError, capList, isJsonObject,
+  campaignRail, railFilterError, tachiAddressError, tachiSessionRefusal, isEvmAddress, TACHI_OFF } from './rules.mjs';
+import { campaignOut, reportOut, testerReportOut, testerOut, campaignListQuery, TESTER_REPORTS_LIMIT } from './out.mjs';
+import { railEnabled, tachiRailInfo, readOnlyTachiChain } from '../../../packages/tachi/rail.mjs';
 
 const app = new Hono();
 app.use('*', cors({ origin: (o) => o || '*', allowHeaders: ['content-type', 'authorization', 'x-dev-token'], credentials: false }));
@@ -22,6 +24,21 @@ const MIN_EVENTS_FOR_SESSION_REVIEW = 20;
 const NO_EVENTS = 'this session has recorded nothing yet: use the app for a moment, then report the bug';
 const SKIP_CHAIN_CHECKS = process.env.SKIP_CHAIN_CHECKS === '1'; // local UI dev only
 const err = (c, status, message) => c.json({ error: message }, status);
+const refusal = (c, no) => c.json({ error: no.error, ...(no.code ? { code: no.code } : {}) }, no.status);
+
+// Settlement rails. The API holds no key: Tachi is read through a read-only chain object, built on first use.
+const TACHI_ON = railEnabled();
+let tachiP = null;
+const tachiChain = () => {
+  if (!TACHI_ON) return Promise.reject(new Error(TACHI_OFF));
+  return (tachiP ??= readOnlyTachiChain().catch((e) => { tachiP = null; throw e; }));
+};
+/** Read-only chain calls for a rail: { onchainCampaign(id), hasBond(addr) }, same shapes on both rails. */
+const reads = (rail) => (rail === 'tachi'
+  ? { onchainCampaign: async (id) => (await tachiChain()).onchainCampaign(id), hasBond: async (a) => (await tachiChain()).hasBond(a) }
+  : { onchainCampaign, hasBond });
+/** The address a tester is paid and bonded at on a rail. */
+const testerAddr = (rail, t) => (rail === 'tachi' ? t.tachi_address : t.evm_address);
 const BAD_JSON = 'request body must be a JSON object';
 /** The request's JSON object, or null when the body is missing, not JSON, or not an object (the route answers 400). */
 async function jsonBody(c) {
@@ -73,13 +90,17 @@ app.get('/api/agent', (c) => {
   const d = deployment();
   return c.json({ network: NETWORK, escrowContractId: d.escrowContractId, usdcTokenId: d.usdcTokenId, verdictsTopicId: d.verdictsTopicId,
     ledgerTopicId: d.ledgerTopicId, agentProfileTopicId: d.agentProfileTopicId, uaid: d.uaid, links: { ...d.links, hashscan: HASHSCAN },
-    fees: { payoutFeeRate: 0.1, reportFeeUsdc: 0.05, bondUsdc: 0.5, slashUsdc: 0.1 } });
+    fees: { payoutFeeRate: 0.1, reportFeeUsdc: 0.05, bondUsdc: 0.5, slashUsdc: 0.1 },
+    rails: [{ id: 'hedera' }, ...(TACHI_ON ? [tachiRailInfo()] : [])] });
 });
 
 // ---------------------------------------------------------------- campaigns
-// ?developer=0.0.x lists only the campaigns that account funded (exact match).
+// ?developer=0.0.x (or a Tachi developer's 0x address) lists only the campaigns that account funded; ?rail= one rail.
 app.get('/api/campaigns', async (c) => {
-  const { text, params } = campaignListQuery(c.req.query('developer'));
+  const bad = railFilterError(c.req.query('rail'));
+  if (bad) return err(c, 400, bad);
+  const dev = c.req.query('developer');
+  const { text, params } = campaignListQuery(isEvmAddress(dev) ? dev.toLowerCase() : dev, c.req.query('rail'));
   return c.json((await q(text, params)).rows.map(campaignOut));
 });
 app.get('/api/campaigns/:id', async (c) => {
@@ -94,11 +115,15 @@ app.post('/api/campaigns', async (c) => {
     || !(Number.isInteger(Number(b.chainCampaignId)) && Number(b.chainCampaignId) > 0)) {
     return err(c, 400, 'appUrl and developerAccountId must be text, payouts an object, chainCampaignId a whole number above 0');
   }
+  const rr = campaignRail(b, TACHI_ON);
+  if (rr.error) return err(c, rr.status, rr.error);
   try { await assertPublicUrl(b.appUrl); } catch (e) { return err(c, 400, `appUrl: ${e.message}`); }
   let budget = Number(b.budgetUsdc ?? 0); let endsAt = b.endsAt;
   if (!SKIP_CHAIN_CHECKS) {
-    // The developer funds CampaignEscrow first; we trust the chain, not the request body.
-    const [oc, devEvm] = await Promise.all([onchainCampaign(b.chainCampaignId).catch(() => null), evmOf(b.developerAccountId).catch(() => null)]);
+    // The developer funds the escrow first; we trust the chain, not the request body. On Tachi the developer is
+    // already an EVM address; on Hedera it is the account id, mapped to its EVM address.
+    const [oc, devEvm] = await Promise.all([reads(rr.rail).onchainCampaign(b.chainCampaignId).catch(() => null),
+      rr.rail === 'tachi' ? rr.developer : evmOf(b.developerAccountId).catch(() => null)]);
     if (!oc || oc.status !== 1) return err(c, 400, 'campaign is not active on-chain');
     if (!devEvm || oc.developer !== devEvm) return err(c, 403, 'on-chain campaign was funded by a different account');
     budget = oc.remaining / 1e6; endsAt = new Date(oc.endsAt * 1000).toISOString();
@@ -108,9 +133,9 @@ app.post('/api/campaigns', async (c) => {
   const id = newId('c');
   const devToken = crypto.randomBytes(24).toString('base64url');
   try {
-    const r = await one(`INSERT INTO campaigns (id, chain_campaign_id, developer_account, app_url, test_account, payouts, budget_usdc, ends_at, dev_token_hash)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-      [id, b.chainCampaignId, b.developerAccountId, b.appUrl.replace(/\/$/, ''), b.testAccount ?? null, b.payouts, budget, endsAt, sha256(devToken)]);
+    const r = await one(`INSERT INTO campaigns (id, chain_campaign_id, developer_account, app_url, test_account, payouts, budget_usdc, ends_at, dev_token_hash, rail)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+      [id, b.chainCampaignId, rr.developer, b.appUrl.replace(/\/$/, ''), b.testAccount ?? null, b.payouts, budget, endsAt, sha256(devToken), rr.rail]);
     return c.json({ ...campaignOut(r), devToken }, 201);
   } catch (e) {
     if (e.code === '23505') return err(c, 409, 'this on-chain campaign is already registered');
@@ -123,7 +148,8 @@ app.get('/api/campaigns/:id/sessions', async (c) => c.json((await q(
   endedAt: s.ended_at ?? undefined, eventCount: s.event_count, verdict: s.verdict ?? undefined,
   reviewReason: s.review_reason ?? undefined, payoutTx: s.payout_tx ?? undefined }))));
 app.get('/api/campaigns/:id/reports', async (c) => c.json((await q(
-  'SELECT * FROM reports WHERE campaign_id=$1 ORDER BY created_at DESC', [c.req.param('id')])).rows.map(reportOut)));
+  `SELECT r.*, c.rail FROM reports r JOIN campaigns c ON c.id = r.campaign_id WHERE r.campaign_id=$1 ORDER BY r.created_at DESC`,
+  [c.req.param('id')])).rows.map(reportOut)));
 
 // ---------------------------------------------------------------- testers
 app.post('/api/testers', async (c) => {
@@ -147,14 +173,35 @@ app.post('/api/testers', async (c) => {
 app.get('/api/testers/:id', async (c) => {
   const t = await one('SELECT * FROM testers WHERE id=$1', [c.req.param('id')]);
   if (!t) return err(c, 404, 'not found');
-  return c.json({ id: t.id, hederaAccountId: t.hedera_account_id, github: t.github, bondUsdc: Number(t.bond_usdc),
-    earnedUsdc: Number(t.earned_usdc), ensName: t.ens_name ?? undefined });
+  return c.json(await testerWithBond(t));
+});
+/** The tester object with tachiBonded read live from the Tachi escrow (null when the rail is off, no address, or the read fails). */
+async function testerWithBond(t) {
+  const bonded = TACHI_ON && t.tachi_address ? await reads('tachi').hasBond(t.tachi_address).catch(() => null) : null;
+  return testerOut(t, bonded);
+}
+// The tester's EVM address on Tachi (where Tachi campaigns pay and check the bond). Same key check as session start.
+app.put('/api/testers/:id/tachi-address', async (c) => {
+  const b = await jsonBody(c);
+  if (!b) return err(c, 400, BAD_JSON);
+  const t = await one('SELECT * FROM testers WHERE id=$1', [c.req.param('id')]);
+  if (!t) return err(c, 404, 'unknown tester id');
+  if (t.key_hash && t.key_hash !== sha256(String(b.testerKey ?? ''))) return err(c, 403, 'testerKey missing or wrong for this tester');
+  const bad = tachiAddressError(b);
+  if (bad) return err(c, 400, bad);
+  try {
+    const r = await one('UPDATE testers SET tachi_address=$2 WHERE id=$1 RETURNING *', [t.id, b.tachiAddress.toLowerCase()]);
+    return c.json(await testerWithBond(r));
+  } catch (e) {
+    if (e.code === '23505') return err(c, 409, 'this Tachi address is already used by another tester');
+    throw e;
+  }
 });
 // The tester's own reports across campaigns, newest first.
 app.get('/api/testers/:id/reports', async (c) => {
   const t = await one('SELECT id FROM testers WHERE id=$1', [c.req.param('id')]);
   if (!t) return err(c, 404, 'not found');
-  return c.json((await q(`SELECT r.*, c.app_url AS campaign_app_url FROM reports r JOIN campaigns c ON c.id = r.campaign_id
+  return c.json((await q(`SELECT r.*, c.app_url AS campaign_app_url, c.rail FROM reports r JOIN campaigns c ON c.id = r.campaign_id
     WHERE r.tester_id=$1 ORDER BY r.created_at DESC LIMIT $2`, [t.id, TESTER_REPORTS_LIMIT])).rows.map(testerReportOut));
 });
 
@@ -168,15 +215,22 @@ app.post('/api/tester-sessions', async (c) => {
   if (!tester) return err(c, 404, 'unknown tester id');
   if (tester.key_hash && tester.key_hash !== sha256(String(b.testerKey ?? ''))) return err(c, 403, 'testerKey missing or wrong for this tester');
   if (tester.blocked_reason) return err(c, 403, `tester is blocked: ${tester.blocked_reason}`);
+  const rail = campaign.rail ?? 'hedera';
+  if (rail === 'tachi') {
+    // Before the bot check, so a missing address or bond does not burn the tester's Turnstile token.
+    const bonded = SKIP_CHAIN_CHECKS || !TACHI_ON || !tester.tachi_address ? null : await reads('tachi').hasBond(tester.tachi_address).catch(() => false);
+    const no = tachiSessionRefusal({ tachiOn: TACHI_ON, tachiAddress: tester.tachi_address, bonded });
+    if (no) return refusal(c, no);
+  }
   if (!(await verifyTurnstile(b.turnstileToken))) return err(c, 403, 'bot check failed');
   if (b.botd?.bot === true) return err(c, 403, 'automation detected');
   if (new Date(campaign.ends_at) < new Date()) return err(c, 410, 'campaign has ended');
   if (!SKIP_CHAIN_CHECKS) {
-    const oc = await onchainCampaign(campaign.chain_campaign_id).catch(() => null);
+    const oc = await reads(rail).onchainCampaign(campaign.chain_campaign_id).catch(() => null);
     if (!oc || oc.status !== 1) return err(c, 410, 'campaign has ended on-chain');
     if (oc.remaining < 50_000) return err(c, 410, 'campaign budget is used up');
   }
-  if (!SKIP_CHAIN_CHECKS && !(await hasBond(tester.evm_address).catch(() => false))) {
+  if (rail === 'hedera' && !SKIP_CHAIN_CHECKS && !(await hasBond(tester.evm_address).catch(() => false))) {
     return err(c, 402, 'stake the 0.50 USDC tester bond in CampaignEscrow before testing');
   }
   const token = crypto.randomBytes(32).toString('base64url');
@@ -217,9 +271,11 @@ app.post('/api/reports', async (c) => {
   const bad = reportInputError(b);
   if (bad) return err(c, 400, bad);
   if (!s.event_count) return err(c, 409, NO_EVENTS);
-  const tester = await one('SELECT evm_address, blocked_reason FROM testers WHERE id=$1', [s.tester_id]);
+  const tester = await one('SELECT evm_address, tachi_address, blocked_reason FROM testers WHERE id=$1', [s.tester_id]);
   if (tester.blocked_reason) return err(c, 403, `tester is blocked: ${tester.blocked_reason}`);
-  if (!SKIP_CHAIN_CHECKS && !(await hasBond(tester.evm_address).catch(() => false))) return err(c, 402, 'tester bond is empty');
+  const { rail } = await one("SELECT coalesce(rail, 'hedera') AS rail FROM campaigns WHERE id=$1", [s.campaign_id]);
+  const addr = testerAddr(rail, tester);
+  if (!SKIP_CHAIN_CHECKS && !(addr && await reads(rail).hasBond(addr).catch(() => false))) return err(c, 402, 'tester bond is empty');
   // The session row is locked while counting, so parallel posts cannot get past the cap. The job is queued in the
   // same transaction: a report exists only with its job.
   const out = await withTx(async (db) => {
@@ -258,7 +314,7 @@ app.post('/api/reports/:id/review', async (c) => {
   if (!['REPRODUCED', 'NOT_REPRODUCED'].includes(b.decision)) return err(c, 400, 'decision must be REPRODUCED or NOT_REPRODUCED');
   if (b.decision === 'REPRODUCED' && !['low', 'medium', 'high'].includes(b.severity)) return err(c, 400, 'severity required');
   if (!SKIP_CHAIN_CHECKS) {
-    const off = chainRefusal(await onchainCampaign(campaign.chain_campaign_id).catch(() => null));
+    const off = chainRefusal(await reads(campaign.rail ?? 'hedera').onchainCampaign(campaign.chain_campaign_id).catch(() => null));
     if (off) return err(c, off.status, off.error);
   }
   // Conditional, so two clicks racing past the checks above still queue one decision.
@@ -286,7 +342,7 @@ app.get('/api/agent/pnl', async (c) => {
 });
 
 // ---------------------------------------------------------------- start
-for (const f of ['001_init.sql', '002_harden.sql', '003_tester_keys.sql', '004_report_money.sql']) await migrate(await readFile(new URL(`../sql/${f}`, import.meta.url), 'utf8'));
+for (const f of ['001_init.sql', '002_harden.sql', '003_tester_keys.sql', '004_report_money.sql', '005_rail.sql']) await migrate(await readFile(new URL(`../sql/${f}`, import.meta.url), 'utf8'));
 const port = Number(process.env.API_PORT || 18790);
 // Loopback by default: a reverse proxy (Caddy) is the only public door. Set API_HOST=0.0.0.0 to expose it directly.
 const hostname = process.env.API_HOST || '127.0.0.1';

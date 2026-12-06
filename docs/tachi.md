@@ -1,9 +1,9 @@
 # qa-init on Bitcoin (Tachi Signet)
 
-A second, separate **test deployment** of qa-init's escrow and settlement on **Tachi**, an EVM that runs on
-Bitcoin (here: Bitcoin Signet, test coins only). The Hedera product is unchanged and does not depend on any of
-this. Same idea as on Hedera: a test-token escrow where an AI agent is the designated evaluator. It approves
-(pays) or rejects (slashes) each bug report after checking it in its own browser.
+A second **settlement rail** for qa-init on **Tachi**, an EVM that runs on Bitcoin (here: Bitcoin Signet, test
+coins only). Same idea as on Hedera: a test-token escrow where an AI agent is the designated evaluator. It approves
+(pays) or rejects (slashes) each bug report after checking it in its own browser. With the rail switched off
+(mainnet, and any server without `TACHI_RAIL=1`) nothing here is loaded and Hedera works as before.
 
 | | |
 | --- | --- |
@@ -19,6 +19,39 @@ Code: [`contracts/src/TachiCampaignEscrow.sol`](../contracts/src/TachiCampaignEs
 [`contracts/scripts/deploy-tachi.mjs`](../contracts/scripts/deploy-tachi.mjs), the agent run
 [`apps/agent/scripts/tachi-e2e.mjs`](../apps/agent/scripts/tachi-e2e.mjs) and the wallet scripts in
 [`spikes/tachi/`](../spikes/tachi/).
+
+## Tachi as a settlement rail
+
+One API, one agent, one set of books. Each campaign has a `rail`: `hedera` (USDC, the default) or `tachi`
+(tUSDC on Tachi Signet). The agent verifies every report the same way and settles on the campaign's rail.
+
+- **What changed:** migration `005_rail.sql` adds `campaigns.rail` and `testers.tachi_address`. The API registers
+  a tachi campaign after reading it back from the Tachi escrow (developer, budget, end time), the same checks as on
+  Hedera, with a read-only chain object and no key. The worker (`apps/agent/src/rails.mjs`) charges the fee, pays
+  and slashes on the campaign's rail. Verdicts and ledger entries of both rails still go to the Hedera HCS topics,
+  with `rail` in each message: one public log.
+- **Switch:** `TACHI_RAIL=1` on the API and the agent; the agent also needs `TACHI_MNEMONIC` (its key is
+  `m/84'/1'/0'/0/0`, the escrow's agent). `GET /api/agent` lists the rails that are on.
+- **Testers** set their Tachi EVM address with `PUT /api/testers/:id/tachi-address` (`{ testerKey, tachiAddress }`)
+  and stake the bond on Tachi. Starting a session on a tachi campaign without them answers 409 with
+  `code: TACHI_ADDRESS_REQUIRED` or `TACHI_BOND_REQUIRED`.
+- **CLI** for the wallet steps, signing from `TACHI_MNEMONIC` by role (agent `/0`, tester `/1`, developer `/3`).
+  Each command prints what it will do and sends only with `--yes`:
+
+  ```bash
+  T="node --env-file=.env packages/tachi/bin/qa-init-tachi.mjs"
+  $T address --role developer                       # EVM address, sats, tUSDC, bond
+  $T mint --to <developer or tester 0x> --usdc 20 --yes   # agent only: test token
+  $T fund --usdc 10 --hours 48 --yes                 # approve + createCampaign, prints the campaign id
+  $T stake --yes                                     # tester: approve + stakeBond (0.50)
+  $T refund --id <n> --yes                           # after the end time
+  ```
+
+  Then register the campaign with `POST /api/campaigns` and `"rail": "tachi"`, the developer's 0x address as
+  `developerAccountId` and the printed id as `chainCampaignId`.
+- **Limits:** Tachi signs with Bitcoin keys, so no browser wallet: funding and staking go through the CLI.
+  tUSDC is minted only by the agent key (a test token). Signet gas is test sats and is not booked as a cost (the
+  two HCS messages per verdict are). The rail runs only on the testnet stack.
 
 ## Proven on Signet
 
@@ -95,12 +128,12 @@ In `tachi-e2e.mjs`, after the developer and tester have done their parts, no per
 - **Verification is offchain:** the browser replay and the Claude calls. Only hashes go on-chain. Claude is
   called directly with the agent's own API key. The Hedera build's paid LLM treasury (x402 on Hedera) is
   switched off for this run.
-- **No API server, database or web app** in the Tachi version: the script plays the API's part. Hedera's HCS
-  verdict topics have no counterpart here; the verdict record is in the run file, and its hash is in the event.
+- **No API server, database or web app** in `tachi-e2e.mjs`: the script plays the API's part, and the verdict
+  record is in the run file, its hash in the event. On the rail (above) the API and the HCS topics are used.
 - **One person holds all the role keys:** developer, tester and treasury keys come from the same seed as the
   agent key (indexes 3, 1 and 2). In real use those are different people.
-- **Not ported to Tachi:** duplicate detection, the participation reward and the developer's review of an
-  INCONCLUSIVE report. They exist in the Hedera build, around the same verifier.
+- **Not in the e2e script:** duplicate detection, the participation reward and the developer's review of an
+  INCONCLUSIVE report. On the rail they run in the shared worker for both rails.
 - **The refund is a plain call:** anyone may call `refund(id)` after the end time, and the rest goes back to the
   developer. Hedera's self-scheduled refund (HIP-1215) has no Tachi counterpart.
 - **The dry run** (the default) sends nothing. It replays the same transactions on a local anvil copy of the

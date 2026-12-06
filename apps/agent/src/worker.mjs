@@ -8,6 +8,7 @@ import { q, one, sha256, claimJob, finishJob, migrate } from '@qa-init/db';
 import { mirror, sleep } from '@qa-init/hedera';
 import { verifyReport, findDuplicate, reviewSession } from './verify.mjs';
 import * as chain from './chain.mjs';
+import { railFor, railOf, railEnabled } from './rails.mjs';
 import * as secondOpinion from './second-opinion.mjs';
 import { ledgerRows } from './llm-pay.mjs';
 import { joinErrors, failedVerifyOutcome, chargesReportFee, EMPTY_SESSION_REASON, restartedVerifyOutcome,
@@ -67,38 +68,40 @@ async function sessionEvents(sessionId) {
 /** Pay or slash on-chain according to a final verdict; returns { payoutTx, spent, entries, txIds }. */
 /** Budget left, in micro-USDC. The mirror node lags a few seconds behind our own transactions, so take the
  *  lower of the chain's view and our own books (budget minus everything this agent has spent from it). */
-async function budgetLeft(campaign) {
-  const oc = await chain.onchainCampaign(campaign.chain_campaign_id);
-  const books = chain.toMicro(Number(campaign.budget_usdc) - Number(campaign.spent_usdc));
+async function budgetLeft(campaign, rail) {
+  const oc = await rail.onchainCampaign(campaign.chain_campaign_id);
+  const books = rail.toMicro(Number(campaign.budget_usdc) - Number(campaign.spent_usdc));
   return { oc, left: Math.min(oc.remaining, books) };
 }
 
 const emptySettle = () => ({ payoutTx: null, spent: 0, paid: 0, entries: [], txIds: [], note: null });
 
 /** out is filled as each step lands, so a caller still sees a payout that went through if a later step throws. */
-async function settle({ campaign, tester, verdict, severity, verdictHash, ctx, leftMicro, out = emptySettle() }) {
+async function settle({ rail, campaign, tester, verdict, severity, verdictHash, ctx, leftMicro, out = emptySettle() }) {
   if (verdict === 'REPRODUCED') {
     let amount = Number(campaign.payouts?.bug?.[severity] ?? 0);
     // Never ask the escrow for more than it holds: pay what is left (minus the 10% fee) and say so.
-    const remaining = (leftMicro ?? (await budgetLeft(campaign)).left) / 1e6;
-    if (amount * (1 + chain.FEE_RATE) > remaining) {
-      const capped = Math.floor((remaining / (1 + chain.FEE_RATE)) * 1e6) / 1e6;
+    const remaining = (leftMicro ?? (await budgetLeft(campaign, rail)).left) / 1e6;
+    if (amount * (1 + rail.FEE_RATE) > remaining) {
+      const capped = Math.floor((remaining / (1 + rail.FEE_RATE)) * 1e6) / 1e6;
       out.note = capped > 0 ? `budget low: paid ${capped} of ${amount} USDC` : 'campaign budget used up: verified but unpaid';
       amount = capped;
     }
     if (amount > 0) {
-      const p = await chain.payout(campaign.chain_campaign_id, tester.evm_address, amount, verdictHash);
-      out.payoutTx = p.txId; out.txIds.push(p.txId); out.spent += amount * (1 + chain.FEE_RATE); out.paid = amount;
+      const p = await rail.payout(campaign.chain_campaign_id, rail.testerAddress(tester), amount, verdictHash);
+      out.payoutTx = p.txId; out.txIds.push(p.txId); out.spent += amount * (1 + rail.FEE_RATE); out.paid = amount;
       out.entries.push(await ledger('PAYOUT', amount, { ...ctx, txId: p.txId, note: `${severity} bug to ${tester.hedera_account_id}` }));
-      out.entries.push(await ledger('FEE', +(amount * chain.FEE_RATE).toFixed(6), { ...ctx, txId: p.txId, note: '10% payout fee' }));
+      out.entries.push(await ledger('FEE', +(amount * rail.FEE_RATE).toFixed(6), { ...ctx, txId: p.txId, note: '10% payout fee' }));
       await q('UPDATE testers SET earned_usdc = earned_usdc + $2 WHERE id=$1', [tester.id, amount]);
     }
   } else if (verdict === 'NOT_REPRODUCED') {
-    if (await chain.hasBond(tester.evm_address)) {
-      const s = await chain.slash(tester.evm_address, verdictHash);
+    const addr = rail.testerAddress(tester);
+    if (await rail.hasBond(addr)) {
+      const s = await rail.slash(addr, verdictHash);
       out.txIds.push(s.txId);
-      out.entries.push(await ledger('SLASH', chain.SLASH_USDC, { ...ctx, txId: s.txId, note: `bond slash ${tester.hedera_account_id}` }));
-      await q('UPDATE testers SET bond_usdc = GREATEST(bond_usdc - $2, 0) WHERE id=$1', [tester.id, chain.SLASH_USDC]);
+      out.entries.push(await ledger('SLASH', rail.SLASH_USDC, { ...ctx, txId: s.txId, note: `bond slash ${tester.hedera_account_id}${rail.id === 'tachi' ? ' (Tachi)' : ''}` }));
+      // testers.bond_usdc mirrors the Hedera bond only; a Tachi bond is read live from the Tachi escrow.
+      if (rail.id === 'hedera') await q('UPDATE testers SET bond_usdc = GREATEST(bond_usdc - $2, 0) WHERE id=$1', [tester.id, rail.SLASH_USDC]);
     } else {
       // The escrow lets a tester withdraw the bond at any time, so the slash can be dodged. The tester is blocked instead.
       out.note = 'bond was withdrawn before the verdict: nothing to slash, tester blocked';
@@ -113,17 +116,22 @@ async function settle({ campaign, tester, verdict, severity, verdictHash, ctx, l
  * Book gas, then write the verdict and the money movements to HCS. Never throws: callers store the outcome in the
  * database first, so a mirror-node or HCS failure here is only recorded. Returns { hcsSeq, error }.
  */
-async function publish({ verdictMsg, verdictHash, payoutTx, entries, txIds, ctx }) {
+async function publish({ railId, verdictMsg, verdictHash, payoutTx, entries, txIds, ctx }) {
   const errors = [];
   try {
-    const contractGas = await gasCostUsd(txIds).catch((e) => { errors.push(`gas cost unknown: ${e.message}`); return null; });
-    const note = `${txIds.length} contract txs + 2 HCS messages${contractGas === null ? ' (contract tx fees unknown: mirror node error)' : ''}`;
+    // Tachi Signet gas is paid in test sats with no value: only the two Hedera HCS messages are a real cost there.
+    const onHedera = railId === 'hedera';
+    const contractGas = onHedera ? await gasCostUsd(txIds).catch((e) => { errors.push(`gas cost unknown: ${e.message}`); return null; }) : 0;
+    const note = onHedera
+      ? `${txIds.length} contract txs + 2 HCS messages${contractGas === null ? ' (contract tx fees unknown: mirror node error)' : ''}`
+      : `2 HCS messages (${txIds.length} Tachi Signet txs, gas in test sats, not booked)`;
     entries.push(await ledger('GAS_COST', -((contractGas ?? 0) + 2 * HCS_MSG_USD), { ...ctx, note }));
   } catch (e) { errors.push(`gas booking: ${e.message}`); }
   let hcsSeq = null;
   try {
+    // One public log: verdicts and ledger entries of every rail go to the Hedera topics.
     hcsSeq = await chain.logVerdict({ ...verdictMsg, verdictHash, payoutTx });
-    await chain.logLedger({ type: 'qa-init/ledger', v: 1, ...ctx, verdictSeq: hcsSeq, entries });
+    await chain.logLedger({ type: 'qa-init/ledger', v: 1, rail: railId, ...ctx, verdictSeq: hcsSeq, entries });
     if (ctx.reportId) await q('UPDATE ledger SET hcs_seq=$2 WHERE report_id=$1 AND hcs_seq IS NULL', [ctx.reportId, hcsSeq]);
   } catch (e) { errors.push(`HCS: ${e.message}`); }
   const error = errors.length ? `publish failed: ${errors.join('; ')}` : null;
@@ -144,11 +152,13 @@ export async function handleVerifyReport(browser, { reportId }) {
   if (!report || report.verdict !== 'PENDING') return;
   const ctx = { campaignId: campaign.id, reportId };
   const entries = []; const txIds = []; const moneyErrors = [];
+  // A tachi campaign while the rail is off throws here, before anything is spent: runJob closes it "Not verified".
+  const rail = await railFor(campaign);
 
   // 0. Is the campaign still live and funded on-chain? If not, verify nothing and charge nothing.
-  const { oc, left } = await budgetLeft(campaign);
+  const { oc, left } = await budgetLeft(campaign, rail);
   let leftMicro = left;
-  if (oc.status !== 1 || leftMicro < chain.toMicro(chain.REPORT_FEE_USDC)) {
+  if (oc.status !== 1 || leftMicro < rail.toMicro(rail.REPORT_FEE_USDC)) {
     const why = oc.status !== 1 ? 'campaign has ended on-chain' : 'campaign budget is used up';
     await q("UPDATE reports SET verdict='INCONCLUSIVE', reason=$2, reviewed_by='agent', paid_usdc=0, fee_usdc=0 WHERE id=$1", [reportId, `Not verified: ${why}. No fee charged.`]);
     console.log(`[${reportId}] skipped — ${why}`);
@@ -190,14 +200,14 @@ export async function handleVerifyReport(browser, { reportId }) {
   if (!chargesReportFee(v)) reason = EMPTY_SESSION_REASON;
   else {
     try {
-      const fee = await chain.chargeReportFee(campaign.chain_campaign_id, reportHash);
-      txIds.push(fee.txId); feeOk = true; leftMicro -= chain.toMicro(chain.REPORT_FEE_USDC);
-      entries.push(await ledger('FEE', chain.REPORT_FEE_USDC, { ...ctx, txId: fee.txId, note: 'report fee' }));
+      const fee = await rail.chargeReportFee(campaign.chain_campaign_id, reportHash);
+      txIds.push(fee.txId); feeOk = true; leftMicro -= rail.toMicro(rail.REPORT_FEE_USDC);
+      entries.push(await ledger('FEE', rail.REPORT_FEE_USDC, { ...ctx, txId: fee.txId, note: 'report fee' }));
     } catch (e) { moneyErrors.push(`report fee: ${e.message}`); }
   }
 
   const verdictMsg = {
-    type: 'qa-init/verdict', v: 1, agent: chain.dep.uaid ?? null, reportId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,
+    type: 'qa-init/verdict', v: 1, agent: chain.dep.uaid ?? null, rail: rail.id, reportId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,
     tester: tester.hedera_account_id, verdict, severity: v.severity ?? null, reason, duplicateOf, reviewedBy: 'agent',
     reportHash, evidenceHash: sha256(JSON.stringify(v.evidence)), ms: Date.now() - t0, at: new Date().toISOString(),
   };
@@ -205,7 +215,7 @@ export async function handleVerifyReport(browser, { reportId }) {
 
   // 3. Pay or slash. A failure here is recorded (DB + HCS) and left for an operator, never retried automatically.
   const s = emptySettle();
-  try { await settle({ campaign, tester, verdict, severity: v.severity, verdictHash, ctx, leftMicro, out: s }); }
+  try { await settle({ rail, campaign, tester, verdict, severity: v.severity, verdictHash, ctx, leftMicro, out: s }); }
   catch (e) { moneyErrors.push(settleError(verdict, s, e)); }
   entries.push(...s.entries); txIds.push(...s.txIds);
   if (s.note) reason += ` (${s.note})`;
@@ -218,10 +228,10 @@ export async function handleVerifyReport(browser, { reportId }) {
       reviewed_by='agent', money_error=$9, paid_usdc=$11, fee_usdc=$12 WHERE id=$1 RETURNING campaign_id)
     UPDATE campaigns SET spent_usdc = spent_usdc + $10 WHERE id = (SELECT campaign_id FROM r)`,
     [reportId, verdict, v.severity ?? null, reason, v.evidence, s.payoutTx, v.screenshot, duplicateOf, moneyError,
-      (feeOk ? chain.REPORT_FEE_USDC : 0) + s.spent, s.paid, feeOk ? chain.REPORT_FEE_USDC : 0]);
+      (feeOk ? rail.REPORT_FEE_USDC : 0) + s.spent, s.paid, feeOk ? rail.REPORT_FEE_USDC : 0]);
 
   // 5. Public record. A failure is added to money_error, never thrown.
-  const pub = await publish({ verdictMsg: { ...verdictMsg, reason, moneyError }, verdictHash, payoutTx: s.payoutTx, entries, txIds, ctx });
+  const pub = await publish({ railId: rail.id, verdictMsg: { ...verdictMsg, reason, moneyError }, verdictHash, payoutTx: s.payoutTx, entries, txIds, ctx });
   await recordPublish(reportId, pub);
   const allErrors = joinErrors([pub.error], moneyError);
   console.log(`[${reportId}] ${verdict}${v.severity ? ` (${v.severity})` : ''} — ${reason} | hcs #${pub.hcsSeq ?? 'none'} | llm $${llm.toFixed(4)}${allErrors ? ` | MONEY ERROR: ${allErrors}` : ''}`);
@@ -238,13 +248,15 @@ export async function handleReviewDecision({ reportId, decision, severity, note 
   if (report.verdict !== 'INCONCLUSIVE') return;
   const ctx = { campaignId: campaign.id, reportId };
   const reason = `Developer review: ${decision}${note ? ` — ${note}` : ''}`;
-  const verdictMsg = { type: 'qa-init/verdict', v: 1, agent: chain.dep.uaid ?? null, reportId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,
+  const railId = railOf(campaign);
+  const verdictMsg = { type: 'qa-init/verdict', v: 1, agent: chain.dep.uaid ?? null, rail: railId, reportId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,
     tester: tester.hedera_account_id, verdict: decision, severity, reason, reviewedBy: 'developer', previous: 'INCONCLUSIVE', at: new Date().toISOString() };
   const verdictHash = sha256(JSON.stringify(verdictMsg));
   // A failed payout or slash is recorded on the report for an operator, as in handleVerifyReport, never retried.
+  // So is a tachi campaign while the rail is off: the API already marked the report as taken by the developer.
   const s = emptySettle();
   let moneyError = null;
-  try { await settle({ campaign, tester, verdict: decision, severity, verdictHash, ctx, out: s }); }
+  try { await settle({ rail: await railFor(campaign), campaign, tester, verdict: decision, severity, verdictHash, ctx, out: s }); }
   catch (e) { moneyError = settleError(decision, s, e); }
   // Store the decision and the money before publishing (see handleVerifyReport step 4).
   // The report fee (fee_usdc) was charged, or not, when the agent checked the report; a review only pays or slashes.
@@ -253,7 +265,7 @@ export async function handleReviewDecision({ reportId, decision, severity, note 
       WHERE id=$1 RETURNING campaign_id)
     UPDATE campaigns SET spent_usdc = spent_usdc + $7 WHERE id = (SELECT campaign_id FROM r)`,
     [reportId, decision, severity, reason, s.payoutTx, moneyError, s.spent, s.paid]);
-  const pub = await publish({ verdictMsg: moneyError ? { ...verdictMsg, moneyError } : verdictMsg, verdictHash, payoutTx: s.payoutTx, entries: s.entries, txIds: s.txIds, ctx });
+  const pub = await publish({ railId, verdictMsg: moneyError ? { ...verdictMsg, moneyError } : verdictMsg, verdictHash, payoutTx: s.payoutTx, entries: s.entries, txIds: s.txIds, ctx });
   await recordPublish(reportId, pub);
   console.log(`[${reportId}] developer review -> ${decision} | hcs #${pub.hcsSeq ?? 'none'}${moneyError ? ` | MONEY ERROR: ${moneyError}` : ''}`);
 }
@@ -263,13 +275,14 @@ export async function handleReviewSession({ sessionId }) {
   if (!sess || sess.verdict) return;
   const campaign = await one('SELECT * FROM campaigns WHERE id=$1', [sess.campaign_id]);
   const tester = await one('SELECT * FROM testers WHERE id=$1', [sess.tester_id]);
+  const rail = await railFor(campaign);
   const amount = Number(campaign.payouts?.session ?? 0);
   const paid = await one("SELECT 1 FROM sessions WHERE campaign_id=$1 AND tester_id=$2 AND (verdict='ACCEPTED' OR payout_tx IS NOT NULL)", [campaign.id, tester.id]);
   let accepted = false; let reason; let stats = {};
   const calls = []; const llmNote = `session review ${sessionId}`;
   if (amount <= 0) reason = 'campaign pays no session reward';
   else if (paid) reason = 'session reward already paid to this tester in this campaign';
-  else if ((await budgetLeft(campaign)).left < chain.toMicro(amount * (1 + chain.FEE_RATE))) reason = 'campaign budget too low for a session reward';
+  else if ((await budgetLeft(campaign, rail)).left < rail.toMicro(amount * (1 + rail.FEE_RATE))) reason = 'campaign budget too low for a session reward';
   else ({ accepted, reason, stats } = await reviewSession((await sessionEvents(sessionId)).events, campaign.app_url, calls)
     .catch(bookPaidThenThrow(calls, llmNote, { campaignId: campaign.id })));
   const ctx = { campaignId: campaign.id, sessionId };
@@ -277,20 +290,20 @@ export async function handleReviewSession({ sessionId }) {
   entries.push(...await bookLlm(calls, llmNote, { campaignId: campaign.id }));
   let payoutTx = null; let hcsSeq = null;
   if (accepted) {
-    const verdictMsg = { type: 'qa-init/session', v: 1, agent: chain.dep.uaid ?? null, sessionId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,
+    const verdictMsg = { type: 'qa-init/session', v: 1, agent: chain.dep.uaid ?? null, rail: rail.id, sessionId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,
       tester: tester.hedera_account_id, verdict: 'ACCEPTED', reason, stats, at: new Date().toISOString() };
     const verdictHash = sha256(JSON.stringify(verdictMsg));
-    const p = await chain.payout(campaign.chain_campaign_id, tester.evm_address, amount, verdictHash);
+    const p = await rail.payout(campaign.chain_campaign_id, rail.testerAddress(tester), amount, verdictHash);
     payoutTx = p.txId;
     // Store the paid verdict first (one statement): the once-per-tester check reads it, so a later failure here
     // can never lead to a second reward.
     await q(`WITH s AS (UPDATE sessions SET verdict='ACCEPTED', review_reason=$2, payout_tx=$3 WHERE id=$1 RETURNING id),
         t AS (UPDATE testers SET earned_usdc = earned_usdc + $5 WHERE id=$4 RETURNING id)
       UPDATE campaigns SET spent_usdc = spent_usdc + $7 WHERE id=$6`,
-      [sessionId, reason, payoutTx, tester.id, amount, campaign.id, amount * (1 + chain.FEE_RATE)]);
+      [sessionId, reason, payoutTx, tester.id, amount, campaign.id, amount * (1 + rail.FEE_RATE)]);
     entries.push(await ledger('PAYOUT', amount, { campaignId: campaign.id, txId: p.txId, note: `session reward ${sessionId}` }));
-    entries.push(await ledger('FEE', +(amount * chain.FEE_RATE).toFixed(6), { campaignId: campaign.id, txId: p.txId, note: '10% payout fee' }));
-    ({ hcsSeq } = await publish({ verdictMsg, verdictHash, payoutTx, entries, txIds: [p.txId], ctx }));
+    entries.push(await ledger('FEE', +(amount * rail.FEE_RATE).toFixed(6), { campaignId: campaign.id, txId: p.txId, note: '10% payout fee' }));
+    ({ hcsSeq } = await publish({ railId: rail.id, verdictMsg, verdictHash, payoutTx, entries, txIds: [p.txId], ctx }));
   } else {
     await q('UPDATE sessions SET verdict=$2, review_reason=$3, payout_tx=$4 WHERE id=$1', [sessionId, 'REJECTED', reason, null]);
   }
@@ -354,7 +367,7 @@ async function main() {
   await migrate(await readFile(new URL('../../api/sql/004_report_money.sql', import.meta.url), 'utf8'));
   await recoverInterrupted();
   const browser = await chromium.launch({ args: ['--no-proxy-server'] });
-  console.log(`qa-init agent on ${chain.dep.network}: escrow ${chain.dep.escrowContractId}, verdicts ${chain.dep.verdictsTopicId}`);
+  console.log(`qa-init agent on ${chain.dep.network}: escrow ${chain.dep.escrowContractId}, verdicts ${chain.dep.verdictsTopicId}${railEnabled() ? ', Tachi rail on' : ''}`);
   let stop = false;
   process.on('SIGTERM', () => { stop = true; });
   process.on('SIGINT', () => { stop = true; });

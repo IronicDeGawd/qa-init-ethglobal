@@ -1,7 +1,7 @@
 "use client";
 // The registered tester: id and key on this device, earnings, the bond read on-chain from the escrow, and staking it.
-import { useEffect, useState } from "react";
-import { Button, Card, HashScanLink, Mono, Stat } from "@/components/ui";
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { Button, Card, HashScanLink, Mono, MONO_LABEL, Stat } from "@/components/ui";
 import { idle, StepRow, type Step } from "@/components/campaign/step-row";
 import { accountIdFor, connectWallet, getWallet, readCall, sendAndWait, walletErrorText } from "@/components/campaign/wallet";
 import {
@@ -20,13 +20,17 @@ import {
   fmtUsdc,
   getAgent,
   getTester,
+  isEvmAddress,
   lookupEvmAddress,
   readBondUsdc,
+  saveTachiAddress,
   type AgentInfo,
   type TesterProfile,
 } from "@/lib/public-api";
 import { hashscanUrl, NET_INFO, type Net } from "@/lib/network";
+import { TACHI_STAKE_COMMAND, tachiRail } from "@/lib/rail";
 import type { SavedTester } from "@/lib/tester-store";
+import { CommandBlock } from "./command-block";
 import { CopyButton } from "./copy-button";
 
 type Bond = { usdc: number; onChain: true } | { usdc: number; onChain: false; why: string };
@@ -109,7 +113,85 @@ export function TesterProfilePanel({ network, saved, onForget }: { network: Net;
           {forget}
         </div>
       </div>
+      {tachiRail(agent, network) ? <TachiTester network={network} saved={saved} profile={profile} onSaved={data.reload} /> : null}
     </Card>
+  );
+}
+
+/** The Tachi rail on testnet: the tester's Tachi address, whether they are bonded there, and the stake command. */
+function TachiTester({ network, saved, profile, onSaved }: { network: Net; saved: SavedTester; profile: TesterProfile; onSaved: () => void }) {
+  const [address, setAddress] = useState(profile.tachiAddress ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const inputId = useId();
+  const unchanged = address.trim().toLowerCase() === (profile.tachiAddress ?? "").toLowerCase();
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setDone(false);
+    if (!isEvmAddress(address)) return setError("That does not look like an EVM address. It is 0x followed by 40 hex characters.");
+    if (!saved.key) return setError("Saving the address needs your tester key, and this device does not have it.");
+    setBusy(true);
+    try {
+      await saveTachiAddress(network, saved.id, saved.key, address);
+      setDone(true);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="tachi-h" className="flex flex-col gap-3 border-t border-line px-4 py-4 text-sm">
+      <h3 id="tachi-h" className={`${MONO_LABEL} text-text`}>
+        Bitcoin · Tachi Signet
+      </h3>
+      <p className="text-mute">
+        Some testnet campaigns pay test USDC on Bitcoin through Tachi Signet instead of Hedera. Tachi signs with Bitcoin keys, so there is
+        no browser wallet yet: save your Tachi address here and stake the bond there from the command line.
+      </p>
+      <form onSubmit={submit} className="flex flex-col gap-1.5">
+        <label htmlFor={inputId} className="text-[13px] text-mute">
+          Your Tachi EVM address
+        </label>
+        <span className="flex flex-col gap-2 sm:flex-row">
+          <input
+            id={inputId}
+            name="tachiAddress"
+            className="min-h-10 w-full min-w-0 rounded-lg border border-line bg-bg px-3 py-2 font-mono text-sm text-text placeholder:text-dim"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="0x..."
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+          />
+          <Button type="submit" look="quiet" disabled={busy || !address.trim() || unchanged} className="shrink-0">
+            {busy ? "Saving" : "Save address"}
+          </Button>
+        </span>
+      </form>
+      {error ? (
+        <p role="alert" className="rounded-lg border border-no/30 bg-no/5 px-3 py-2 font-mono text-[13px] text-no">
+          {error}
+        </p>
+      ) : done ? (
+        <p role="status" className="text-ok">
+          Saved.
+        </p>
+      ) : null}
+      <p className={profile.tachiBonded ? "text-ok" : "text-wait"}>
+        {!profile.tachiAddress
+          ? "Not bonded on Tachi: save your address first."
+          : profile.tachiBonded
+            ? "Bonded on Tachi. You can start sessions on Tachi campaigns."
+            : "Not bonded on Tachi yet. Run the stake command below, then reload this page."}
+      </p>
+      <CommandBlock command={TACHI_STAKE_COMMAND} />
+    </section>
   );
 }
 

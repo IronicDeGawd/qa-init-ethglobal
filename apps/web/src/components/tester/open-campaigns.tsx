@@ -1,14 +1,23 @@
 "use client";
-import { Card } from "@/components/ui";
+import { Card, RailTag } from "@/components/ui";
 import { ApiDown, Loading, useLive } from "@/components/books/live";
-import { appLabel, budgetLeft, fmtUsdc, getCampaigns, openCampaigns, testerRouteUrl, timeLeft } from "@/lib/public-api";
+import { appLabel, budgetLeft, fmtUsdc, getCampaigns, getTester, openCampaigns, testerRouteUrl, timeLeft } from "@/lib/public-api";
 import type { Net } from "@/lib/network";
+import { railOf, showRailTag, tachiTesterHint } from "@/lib/rail";
+import type { SavedTester } from "@/lib/tester-store";
 
 const COLS = "md:grid-cols-[minmax(0,1.6fr)_5rem_minmax(0,1.3fr)_6.5rem_5rem_auto]";
 
-export function OpenCampaigns({ network }: { network: Net }) {
+export function OpenCampaigns({ network, saved }: { network: Net; saved?: SavedTester | null }) {
   const campaigns = useLive(() => getCampaigns(network), network);
   const open = campaigns.state === "ok" ? openCampaigns(campaigns.data) : [];
+  // The tester's Tachi address and bond, read only when a Tachi campaign is open, for the hint under it.
+  const anyTachi = open.some((c) => railOf(c) === "tachi");
+  const testerId = anyTachi && saved ? saved.id : null;
+  const tester = useLive(() => (testerId ? getTester(network, testerId) : Promise.resolve(null)), `${network}:${testerId}`);
+  let tachiHint: string | null = null;
+  if (anyTachi && saved === null) tachiHint = tachiTesterHint(null);
+  else if (anyTachi && saved && tester.state === "ok") tachiHint = tachiTesterHint(tester.data);
 
   return (
     <Card title="Open campaigns" aside={campaigns.state === "ok" ? `${open.length} open on ${network}` : undefined}>
@@ -44,6 +53,8 @@ export function OpenCampaigns({ network }: { network: Net }) {
                 <span role="cell" className="flex min-w-0 flex-col">
                   <span>{app.name}</span>
                   <span className="truncate font-mono text-[13px] text-mute">{app.host}</span>
+                  {showRailTag(network, c) ? <RailTag rail={railOf(c)} /> : null}
+                  {tachiHint && railOf(c) === "tachi" ? <span className="text-[13px] text-wait">{tachiHint}</span> : null}
                 </span>
                 <span role="cell" className="font-mono">
                   <span className="text-mute md:hidden">Per session </span>

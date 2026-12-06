@@ -13,10 +13,15 @@ export function BudgetSplit({
   split,
   feeNote,
   endNote,
+  currency = "USDC",
+  where = "in escrow",
 }: {
   split: Split;
   feeNote: string;
   endNote: string;
+  /** How the header names the money and where it is; the Tachi rail says "test USDC" "in escrow on Tachi Signet". */
+  currency?: string;
+  where?: string;
 }) {
   // Every part uses the same decimals, enough to show each exactly (a capped payout can be 0.863636), so they add up.
   const d = splitDecimals(split);
@@ -30,9 +35,9 @@ export function BudgetSplit({
         </h2>
         <span>
           <span translate="no" className="font-mono">
-            {amount(split.total)} USDC
+            {amount(split.total)} {currency}
           </span>{" "}
-          in escrow
+          {where}
         </span>
       </header>
       <div className="flex flex-col gap-4 px-4 py-4 sm:px-5">

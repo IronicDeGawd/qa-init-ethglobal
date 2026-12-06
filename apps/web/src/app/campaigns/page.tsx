@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ButtonLink } from "@/components/ui";
+import { ButtonLink, RailTag } from "@/components/ui";
+import { railOf, showRailTag } from "@/lib/rail";
 import { Loading, PageFrame, Problem } from "@/components/campaign/page-states";
 import { DeveloperFilter } from "@/components/campaign/developer-filter";
 import { EndsAt } from "@/components/campaign/time";
@@ -154,6 +155,7 @@ function CampaignRow({ c, net, live }: { c: Row; net: Net; live: boolean }) {
       >
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="truncate font-medium">{appHost(c.appUrl)}</span>
+          {showRailTag(net, c) ? <RailTag rail={railOf(c)} /> : null}
           <span className="text-[13px] text-mute">
             <span className={live ? "text-ok" : "text-mute"}>{live ? "Running" : "Ended"}</span>
             {live ? ", " : " "}
@@ -162,7 +164,8 @@ function CampaignRow({ c, net, live }: { c: Row; net: Net; live: boolean }) {
         </span>
         <span className="flex flex-col gap-1.5">
           <span className="text-[13px] text-mute">
-            <span className="font-mono text-text">{c.spentUsdc.toFixed(2)}</span> of <span className="font-mono">{c.budgetUsdc.toFixed(2)} USDC</span> used
+            <span className="font-mono text-text">{c.spentUsdc.toFixed(2)}</span> of{" "}
+            <span className="font-mono">{c.budgetUsdc.toFixed(2)} {railOf(c) === "tachi" ? "test USDC" : "USDC"}</span> used
           </span>
           <span className="block h-1.5 overflow-hidden rounded-full bg-line" aria-hidden>
             <span className="block h-full bg-violet" style={{ width: `${used}%` }} />

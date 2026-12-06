@@ -2,6 +2,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import Link from "next/link";
 import { hashscanUrl, type HashScanKind, type Net } from "@/lib/network";
+import { RAIL_LABEL, txUrl, type Rail } from "@/lib/rail";
 import { VERDICT_LABEL, VERDICT_TONE, type Tone, type Verdict } from "@/lib/reports";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
@@ -107,6 +108,35 @@ export function HashScanLink({ network, kind, id, children }: { network: Net; ki
     >
       {children ?? id}
     </a>
+  );
+}
+
+/** A link to a transaction on whichever explorer its rail uses: HashScan, or the Tachi Signet explorer. */
+export function TxLink({ network, txId, rail, children }: { network: Net; txId: string; rail?: Rail; children?: ReactNode }) {
+  return (
+    <a
+      className="text-violet underline decoration-violet/35 underline-offset-[3px] hover:decoration-violet"
+      href={txUrl(network, txId, rail)}
+      target="_blank"
+      rel="noreferrer"
+    >
+      {children ?? txId}
+    </a>
+  );
+}
+
+/** Where a campaign's money lives, in words. Same look as the verdict tag. */
+export function RailTag({ rail }: { rail: Rail }) {
+  return (
+    <span
+      className={cx(
+        "inline-flex items-center gap-1.5 whitespace-nowrap before:block before:size-1.5 before:bg-current",
+        MONO_LABEL,
+        rail === "tachi" ? "text-info" : "text-mute",
+      )}
+    >
+      {RAIL_LABEL[rail]}
+    </span>
   );
 }
 
