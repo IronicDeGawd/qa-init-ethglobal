@@ -2,7 +2,8 @@
 // The agent's books for the Hedera judge: one sentence, four numbers, where the money came from and went, then
 // every ledger entry with a HashScan link. Live from the API of the network picked with the shared switch.
 import { useNet } from "@/components/net";
-import { Card, Explain, HashScanLink, Mono, Stat } from "@/components/ui";
+import { Card, Explain, HashScanLink, Mono, RailTag, Stat } from "@/components/ui";
+import { railOf, txExplorerName, txUrl } from "@/lib/rail";
 import {
   agentAccountFromUaid,
   booksSentence,
@@ -13,7 +14,6 @@ import {
   getCampaigns,
   getLedger,
   getPnl,
-  hashscanTxUrl,
   KIND_INFO,
   kindRows,
   margin,
@@ -196,6 +196,8 @@ function EntryTable({ network, ledger }: { network: Net; ledger: LedgerEntry[] }
             <span role="cell" className="flex flex-col">
               <span>{read.what}</span>
               <span className="text-[13px] text-dim">{KIND_INFO[e.kind]?.label ?? e.kind}</span>
+              {/* Only the second rail is tagged: on the books every untagged entry is Hedera. */}
+              {railOf(e) === "tachi" ? <RailTag rail="tachi" /> : null}
             </span>
             <span role="cell" className="font-mono text-[13px] text-mute">
               {read.who}
@@ -205,8 +207,8 @@ function EntryTable({ network, ledger }: { network: Net; ledger: LedgerEntry[] }
             </span>
             <span role="cell" className="text-[13px] md:text-right">
               {e.txId ? (
-                <a className="text-violet underline-offset-2 hover:underline" href={hashscanTxUrl(network, e.txId)} target="_blank" rel="noreferrer">
-                  HashScan<span className="sr-only">: transaction {e.txId}</span>
+                <a className="text-violet underline-offset-2 hover:underline" href={txUrl(network, e.txId, e.rail)} target="_blank" rel="noreferrer">
+                  {txExplorerName(e.txId, e.rail)}<span className="sr-only">: transaction {e.txId}</span>
                 </a>
               ) : (
                 <span className="text-dim">{e.kind === "LLM_COST" || e.kind === "COMPUTE_COST" ? "off-chain cost" : "summed fees"}</span>
