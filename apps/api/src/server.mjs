@@ -10,7 +10,8 @@ import { q, one, newId, sha256, enqueue, migrate, withTx } from '@qa-init/db';
 import { deployment, onchainCampaign, hasBond, evmOf, NETWORK, HASHSCAN } from '@qa-init/hedera';
 import { assertPublicUrl } from '@qa-init/netguard';
 import { reviewRefusal, chainRefusal, REVIEW_ERRORS, reportInputError, eventBatchError, capList, isJsonObject,
-  campaignRail, railFilterError, tachiAddressError, tachiSessionRefusal, isEvmAddress, TACHI_OFF } from './rules.mjs';
+  campaignRail, railFilterError, tachiAddressError, tachiSessionRefusal, isEvmAddress, TACHI_OFF,
+  PASS_TTL_MS, PASS_INVALID, ORIGIN_MISMATCH, passRefusal, originMatches } from './rules.mjs';
 import { campaignOut, reportOut, testerReportOut, testerOut, campaignListQuery, TESTER_REPORTS_LIMIT } from './out.mjs';
 import { railEnabled, tachiRailInfo, readOnlyTachiChain } from '../../../packages/tachi/rail.mjs';
 
@@ -236,9 +237,45 @@ app.post('/api/tester-sessions', async (c) => {
   const token = crypto.randomBytes(32).toString('base64url');
   const id = newId('s');
   const expiresAt = new Date(Date.now() + SESSION_HOURS * 3600e3);
+  if (b.handoff === true) {
+    // qa-init's own site started this: no token leaves here. token_hash holds the hash of a value nobody keeps;
+    // the app's tester page redeems the one-time pass for the real token.
+    const pass = crypto.randomBytes(24).toString('base64url');
+    const passExpiresAt = new Date(Date.now() + PASS_TTL_MS);
+    await q(`INSERT INTO sessions (id, campaign_id, tester_id, token_hash, bot_checks, expires_at, pass_hash, pass_expires_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [id, campaign.id, tester.id, sha256(token), { botd: b.botd ?? null, turnstile: true }, expiresAt, sha256(pass), passExpiresAt]);
+    return c.json({ sessionId: id, pass, passExpiresAt: passExpiresAt.toISOString(), appUrl: campaign.app_url }, 201);
+  }
   await q('INSERT INTO sessions (id, campaign_id, tester_id, token_hash, bot_checks, expires_at) VALUES ($1,$2,$3,$4,$5,$6)',
     [id, campaign.id, tester.id, sha256(token), { botd: b.botd ?? null, turnstile: true }, expiresAt]);
   return c.json({ sessionId: id, token, expiresAt: expiresAt.toISOString() }, 201);
+});
+
+// The tester package on the app's /tester page trades the one-time pass for the session token.
+app.post('/api/tester-sessions/redeem', async (c) => {
+  const b = await jsonBody(c);
+  if (!b) return err(c, 400, BAD_JSON);
+  if (typeof b.pass !== 'string' || !b.pass || typeof b.campaignId !== 'string') return err(c, 400, 'pass and campaignId required');
+  const passHash = sha256(b.pass);
+  const s = await one(`SELECT s.id, s.campaign_id, s.ended_at, s.expires_at, s.pass_expires_at, s.bot_checks, c.app_url
+    FROM sessions s JOIN campaigns c ON c.id = s.campaign_id WHERE s.pass_hash=$1`, [passHash]);
+  const no = passRefusal(s, { campaignId: b.campaignId });
+  if (no) return refusal(c, no);
+  if (!originMatches(c.req.header('origin'), s.app_url)) return refusal(c, ORIGIN_MISMATCH);
+  const botChecks = { ...(s.bot_checks ?? {}), botd: b.botd ?? null };
+  // Every UPDATE below claims the pass (pass_hash = the one sent), so of two racing redeems only one wins.
+  if (b.botd?.bot === true) {
+    await q(`UPDATE sessions SET ended_at=now(), pass_hash=NULL, pass_expires_at=NULL, bot_checks=$3
+      WHERE id=$1 AND pass_hash=$2`, [s.id, passHash, botChecks]);
+    return err(c, 403, 'automation detected');
+  }
+  const token = crypto.randomBytes(32).toString('base64url');
+  const r = await one(`UPDATE sessions SET token_hash=$3, pass_hash=NULL, pass_expires_at=NULL, bot_checks=$4
+    WHERE id=$1 AND pass_hash=$2 AND ended_at IS NULL AND pass_expires_at > now() RETURNING expires_at`,
+    [s.id, passHash, sha256(token), botChecks]);
+  if (!r) return refusal(c, PASS_INVALID);
+  return c.json({ sessionId: s.id, token, expiresAt: new Date(r.expires_at).toISOString() }, 201);
 });
 
 app.post('/api/tester-sessions/:id/events', async (c) => {

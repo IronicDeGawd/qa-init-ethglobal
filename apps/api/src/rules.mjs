@@ -95,6 +95,30 @@ export function tachiSessionRefusal({ tachiOn, tachiAddress, bonded }) {
   return null;
 }
 
+// ---------------------------------------------------------------- session handoff pass
+// qa-init's own site starts the session (Turnstile runs there) and gets a one-time pass; the tester package on the
+// app redeems it for the session token. See POST /api/tester-sessions { handoff: true } and .../redeem.
+export const PASS_TTL_MS = 120_000;
+export const PASS_INVALID = { status: 410, code: 'PASS_INVALID', error: 'this sign-in pass is wrong, expired or already used: start the session again on qa-init' };
+export const ORIGIN_MISMATCH = { status: 403, code: 'ORIGIN_MISMATCH', error: 'this sign-in pass belongs to another app' };
+
+/**
+ * Can this pass be redeemed? session: the row found by pass hash (null when none), with campaign_id, ended_at,
+ * expires_at and pass_expires_at. Wrong campaign is treated like a wrong pass.
+ */
+export function passRefusal(session, { campaignId, now = Date.now() }) {
+  if (!session || session.ended_at || session.campaign_id !== campaignId) return PASS_INVALID;
+  const passEnds = Date.parse(session.pass_expires_at), sessionEnds = Date.parse(session.expires_at);
+  if (!(passEnds > now) || !(sessionEnds > now)) return PASS_INVALID;
+  return null;
+}
+
+/** No Origin header: allowed. Otherwise its host (with port) must equal the host of the campaign's appUrl. */
+export function originMatches(origin, appUrl) {
+  if (origin == null || origin === '') return true;
+  try { return new URL(origin).host === new URL(appUrl).host; } catch { return false; }
+}
+
 /** onchain: the escrow's view of the campaign, or null when it could not be read. Status 1 = active. */
 export function chainRefusal(onchain) {
   if (!onchain) return refuse(503, REVIEW_ERRORS.chainUnreadable);
