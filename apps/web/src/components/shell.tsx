@@ -8,6 +8,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { parseNet, withNet, type Net } from "@/lib/network";
 import { NetLink, NetMeaning, NetMemory, NetworkSwitch } from "./net";
+import { MONO_LABEL } from "./ui";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
@@ -36,7 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <NetMemory />
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-panel focus:px-3 focus:py-2 focus:text-sm"
+        className={cx("sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:bg-ink focus:px-3 focus:py-2 focus:text-white", MONO_LABEL)}
       >
         Skip to content
       </a>
@@ -44,20 +45,20 @@ export function AppShell({ children }: { children: ReactNode }) {
         className={cx(
           // Below md the menu opens as a panel under the top bar; from md up it is the sticky sidebar.
           "fixed inset-x-0 top-14 bottom-0 z-30 flex-col overflow-y-auto border-line bg-bg",
-          "md:sticky md:top-0 md:bottom-auto md:z-auto md:flex md:h-screen md:border-r md:bg-transparent",
+          "md:sticky md:top-0 md:bottom-auto md:z-auto md:flex md:h-screen md:border-r",
           "group-has-[[data-full-width]]/shell:hidden",
           open ? "flex" : "hidden",
         )}
       >
-        <NetLink href="/" className="hidden px-5 pt-5 pb-4 font-semibold md:block">
-          qa-init
+        <NetLink href="/" className="hidden h-14 items-center border-b border-line px-5 md:flex">
+          <Brand />
         </NetLink>
-        <nav aria-label="Main" className="flex flex-col gap-5 px-3 py-4 md:py-2">
+        <nav aria-label="Main" className="flex flex-col gap-6 px-3 py-5">
           <Suspense fallback={<NavLinks pathname="" net={null} onNavigate={() => setOpen(false)} />}>
             <LiveNavLinks onNavigate={() => setOpen(false)} />
           </Suspense>
         </nav>
-        <p className="mt-auto hidden px-5 py-5 text-[13px] leading-snug text-dim md:block">
+        <p className="mt-auto hidden border-t border-line px-5 py-5 text-[13px] leading-snug text-dim md:block">
           Verdicts and money moves are public on Hedera. Bug reports stay with the campaign&apos;s developer.
         </p>
       </aside>
@@ -65,14 +66,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header className="flex h-14 items-center gap-3 border-b border-line px-4 group-has-[[data-full-width]]/shell:hidden md:px-7">
           <button
             type="button"
-            className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 text-sm md:hidden"
+            className={cx("inline-flex min-h-10 items-center border border-line px-3 md:hidden", MONO_LABEL)}
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
           >
             {open ? "Close menu" : "Menu"}
           </button>
-          <NetLink href="/" className="font-semibold md:hidden">
-            qa-init
+          <NetLink href="/" className="md:hidden">
+            <Brand />
           </NetLink>
           <span className="flex-1" />
           <NetMeaning className="hidden text-right lg:inline" />
@@ -97,9 +98,12 @@ function LiveNavLinks({ onNavigate }: { onNavigate: () => void }) {
 // `net` is null before hydration on prerendered pages; the bare paths then go through the proxy, which adds the
 // remembered network.
 function NavLinks({ pathname, net, onNavigate }: { pathname: string; net: Net | null; onNavigate: () => void }) {
-  return NAV.map(({ group, items }) => (
-    <div key={group} className="flex flex-col gap-0.5">
-      <span className="px-2.5 pb-1 text-xs font-medium text-dim">{group}</span>
+  return NAV.map(({ group, items }, g) => (
+    <div key={group} className="flex flex-col gap-px">
+      <span className={cx("flex items-center gap-2 px-2.5 pb-2 text-dim", MONO_LABEL)}>
+        <span aria-hidden className="text-faint">[0{g + 1}]</span>
+        {group}
+      </span>
       {items.map((item) => {
         const on = item.match(pathname);
         return (
@@ -108,12 +112,26 @@ function NavLinks({ pathname, net, onNavigate }: { pathname: string; net: Net | 
             href={net ? withNet(item.href, net) : item.href}
             onClick={onNavigate}
             aria-current={on ? "page" : undefined}
-            className={cx("rounded-lg px-2.5 py-2 text-sm", on ? "bg-raise text-text" : "text-mute hover:text-text")}
+            className={cx(
+              "flex items-center gap-2.5 border px-2.5 py-2 text-sm",
+              on ? "border-line bg-raise font-medium text-text" : "border-transparent text-mute hover:text-text",
+            )}
           >
+            <i aria-hidden className={cx("block size-1.5", on ? "bg-violet" : "bg-line")} />
             {item.label}
           </Link>
         );
       })}
     </div>
   ));
+}
+
+/** The wordmark: a small blue square and the name. */
+export function Brand({ className }: { className?: string }) {
+  return (
+    <span className={cx("inline-flex items-center gap-2 text-[15px] font-medium tracking-[-0.01em]", className)}>
+      <i aria-hidden className="block size-2.5 bg-violet" />
+      qa-init
+    </span>
+  );
 }
