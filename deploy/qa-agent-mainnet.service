@@ -13,6 +13,11 @@ RestartSec=10
 Environment=NODE_ENV=production
 Environment=HEDERA_NETWORK=mainnet
 Environment=DATABASE_URL=postgres://qa:qa@127.0.0.1:5432/qa_init_mainnet
+# Claude through the mainnet LLM treasury: off here, so a testnet LLM_TREASURY_URL in .env never applies to mainnet.
+# To switch on, replace the empty line with the two commented ones (see docs/treasury.md).
+Environment=LLM_TREASURY_URL=
+# Environment=LLM_TREASURY_URL=http://127.0.0.1:18796/v1/infer
+# Environment=LLM_TREASURY_ACCOUNT_ID=0.0.<mainnet treasury account>
 
 [Install]
 WantedBy=multi-user.target
