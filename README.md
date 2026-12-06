@@ -150,24 +150,11 @@ Tests: `corepack pnpm test` inside `packages/x402`, `packages/netguard`, `packag
 
 ## How AI was used
 
-This project was built with heavy use of AI coding tools, and this section says where.
-
-- **Tools:** Claude (claude.ai with a sandboxed build machine for the first day, then Claude Code) wrote most of the
-  code in this repository: the contract, API, agent, treasury, x402 buyer, web app, tester package, tests, deploy
-  scripts and most of the documentation.
-- **What the team did:** the product idea and the PRD decisions, the economic model and its numbers, the choice of
-  Hedera services and prize track, picking the visual direction from several drafts, reviewing and redirecting the
-  work as it went, deciding what ships and what is cut, funding and controlling every account and key, the
-  Cloudflare and domain setup, and the mainnet go / no-go calls.
-- **How the AI was directed:** from a written spec and plans, which are in the repo as the rules ask:
-  [`docs/PRD.md`](docs/PRD.md) (the spec), [`docs/decisions.md`](docs/decisions.md), and
-  [`docs/planning/`](docs/planning/) (the plans and the briefs given to AI helper sessions, with the notes each
-  one handed back).
-- **AI inside the product:** the agent uses Claude Sonnet to plan a replay and Claude Haiku to judge it, and may buy
-  a second opinion from another model. That is the product's function, separate from how the code was written.
-- **Checks on AI-written code:** unit tests, end-to-end runs against Hedera testnet and one on mainnet, and live
-  runs of each flow before it was called done. Results and transaction ids are in
-  [`docs/progress/log.md`](docs/progress/log.md).
+- AI coding tools (Claude) were used across this codebase, under the team's direction.
+- The spec and plans the work followed are in the repo: [`docs/PRD.md`](docs/PRD.md),
+  [`docs/decisions.md`](docs/decisions.md) and [`docs/planning/`](docs/planning/).
+- The product itself uses AI: the agent plans each replay with Claude Sonnet, judges it with Claude Haiku, and may
+  buy a second opinion from another model.
 
 ## More
 
