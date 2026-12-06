@@ -11,6 +11,7 @@ Machine-readable source: `contracts/deployments/<network>.json` (the agent and A
 | Demo shop (planted checkout bug) | https://shop.35-154-253-246.sslip.io |
 | Demo notes app "Notely" | https://notes.35-154-253-246.sslip.io |
 | Web app (landing, books, campaigns, tester home) | https://app.35-154-253-246.sslip.io |
+| Try-it shop: the demo shop with the tester package installed, testnet campaign `c_78496c865e0b2ac3` (chain #19, 20 test USDC, ends 2026-12-07 10:50 IST); tester sign-in at `/tester` | https://try.35-154-253-246.sslip.io |
 
 One box runs Postgres, both API + agent pairs, the two LLM treasury gateways (loopback only), the web app (systemd)
 and Caddy for HTTPS; the backend is set up by `deploy/setup-ec2.sh`. The hostnames are sslip.io names for the box's

@@ -71,4 +71,10 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - PR #6: web app, tester package, demo shop with the package, and the testnet / mainnet switch are on `main`. The books page shows the inputs the agent pays for (treasury-paid model calls, second opinions bought over x402). All suites on `main` pass (169 tests).
 - Web app live at https://app.35-154-253-246.sslip.io as its own service on the EC2 box (`qa-web`), deployed with `deploy/deploy-web.sh` without touching the backend. Every page answers 200 on both networks; headless run at desktop and phone width shows no page errors and no sideways scroll.
 - Not yet verified with real keys: wallet steps on the new-campaign form, the developer review buttons, the tester package against the live API.
+
+## Sunday 2026-12-06: the tester flow works end to end from a public link (12:00–12:20)
+- Try-it shop live at https://try.35-154-253-246.sslip.io: the demo shop with the tester package installed, for a fresh testnet campaign `c_78496c865e0b2ac3` (chain #19, 20 test USDC, 24 h) with five testers whose bonds are already staked (`apps/agent/scripts/create-demo-campaign.mjs`; ids and keys only on the box).
+- First live run of the tester package against the real API and agent (`examples/demo-shop-tester/scripts/live.mjs`, a normal browser window under a virtual screen): sign in at `/tester`, recording pill, three event batches accepted, report sent, session ended. The agent replayed it, returned **REPRODUCED (high)** and paid the tester ([tx](https://hashscan.io/testnet/transaction/0.0.11727648@1796534640.845560864), verdicts topic #41), with its Claude calls paid through the treasury.
+- A headless browser is refused at sign-in ("This browser looks automated"), as intended.
+- Still not verified with real keys: wallet steps on the new-campaign form and the developer review buttons in the web app.
 - 18:36 check: HIP-1215 auto-refund ran on mainnet. Campaign #1 Ended, 1.25 USDC returned to the developer, float cost ~0.10 HBAR. Full mainnet lifecycle (fund → verify → pay/slash → HCS → refund) proven.

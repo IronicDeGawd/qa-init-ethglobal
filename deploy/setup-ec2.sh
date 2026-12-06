@@ -59,6 +59,11 @@ systemctl enable $SERVICES
     mkdir -p /var/www/qa-init/demo-shop && cp "$REPO_DIR"/examples/demo-shop/*.html /var/www/qa-init/demo-shop/
     printf '%s {\n  root * /var/www/qa-init/demo-shop\n  file_server\n}\n' "$SHOP_DOMAIN"
   fi
+  # The demo shop with the tester package: built for one campaign (examples/demo-shop-tester/build.mjs) and copied
+  # to /var/www/qa-init/demo-shop-tester by hand; this only keeps its site when the file is rewritten.
+  if [ -n "${TRY_DOMAIN:-}" ]; then
+    printf '%s {\n  root * /var/www/qa-init/demo-shop-tester\n  file_server\n}\n' "$TRY_DOMAIN"
+  fi
   if [ -n "$NOTES_DOMAIN" ]; then
     mkdir -p /var/www/qa-init/demo-notes && cp "$REPO_DIR"/examples/demo-notes/*.html "$REPO_DIR"/examples/demo-notes/*.css /var/www/qa-init/demo-notes/
     printf '%s {\n  root * /var/www/qa-init/demo-notes\n  redir / /login.html\n  file_server\n}\n' "$NOTES_DOMAIN"
