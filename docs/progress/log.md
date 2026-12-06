@@ -41,4 +41,11 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - Separate mainnet API (port 18791) + agent + DB `qa_init_mainnet`; testnet stack keeps running for tests.
 - First real campaign: **9/9**. Real bug paid 1.5 USDC, fake report slashed, both verdicts on HCS. Treasury +$0.35, agent costs $0.05, profit $0.30. Log: `docs/progress/runs/mainnet-campaign_2026-12-05_1801.json`.
 - **Phase 2 exit check passed.**
+
+## Sunday 2026-12-06: the agent pays for its own inputs (09:00–10:20)
+- x402 buyer for Hedera (`packages/x402`): the agent signs a payment only when the seller's terms pass its own rules (network, trusted facilitator, allowed asset, cap, never itself).
+- Second opinion from a third party: on an undecided report the agent buys advice from Rhizo, another team's paid model endpoint found in the Blocky402 directory. Booked as ledger kind `INPUT_COST`.
+- First purchase, testnet: agent `0.0.11727648` paid 5,962,743 tinybars (~$0.003) to `0.0.11716689`, [tx](https://hashscan.io/testnet/transaction/0.0.7162784@1796529064.573361807), SUCCESS on the mirror node. No mainnet purchase yet.
+- LLM treasury accounts created on the EC2 box (keys stay there): testnet `0.0.11756795`, mainnet `0.0.10979153`, both associated with USDC, 0 HBAR. Mainnet creation cost the agent ~2.0 HBAR in fees.
+- In progress: the treasury gateway that owns the Claude key and is paid per call by the agent; one testnet / mainnet switch in the web app (branch `feature/web-network-switch`).
 - 18:36 check: HIP-1215 auto-refund ran on mainnet. Campaign #1 Ended, 1.25 USDC returned to the developer, float cost ~0.10 HBAR. Full mainnet lifecycle (fund → verify → pay/slash → HCS → refund) proven.
