@@ -26,6 +26,7 @@ The hostnames are sslip.io names for the box's fixed IP. Frontends are deployed 
 | Agent profile topic (HCS-14) | `0.0.11742152` | https://hashscan.io/testnet/topic/0.0.11742152 |
 | Agent operator (= escrow `agent`) | `0.0.11727648` | |
 | Agent UAID | `uaid:aid:45DB5FNP…7whCL;uid=verifier;registry=qa-init;nativeId=hedera:testnet:0.0.11727648` | |
+| LLM treasury (the agent pays it for its Claude calls; ECDSA, key only on the EC2 box) | `0.0.11756795` | https://hashscan.io/testnet/account/0.0.11756795 |
 
 Deployed 2026-12-05 12:57 IST. Phase 0 spike (separate, obsolete): escrow `0.0.11741289`, topic `0.0.11741304`.
 
@@ -41,6 +42,7 @@ Deployed 2026-12-05 12:57 IST. Phase 0 spike (separate, obsolete): escrow `0.0.1
 | Agent profile topic (HCS-14) | `0.0.10978023` | https://hashscan.io/mainnet/topic/0.0.10978023 |
 | Agent operator (= escrow `agent`) | `0.0.10978013` (`0x806c6dbf…c1ee`, ECDSA, key only on the buildbox) | https://hashscan.io/mainnet/account/0.0.10978013 |
 | Agent UAID | `uaid:aid:9734LqDiLk9Bhjmg…cZ;uid=verifier;registry=qa-init;nativeId=hedera:mainnet:0.0.10978013` | |
+| LLM treasury (the agent pays it for its Claude calls; ECDSA, key only on the EC2 box) | `0.0.10979153` | https://hashscan.io/mainnet/account/0.0.10979153 |
 
 Contract checks after deploy: token associated (rc 22), `agent` = operator, `treasury` = 0.0.10977610, 10 HBAR float for scheduled refunds.
 Deploy cost ≈ 49 HBAR (~$2.2): bytecode upload ~22 HBAR + create 26 HBAR (4M gas limit, 1.8M used; a tighter limit would save ~10 HBAR next time).

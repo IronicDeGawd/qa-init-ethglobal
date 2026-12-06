@@ -1,0 +1,14 @@
+{
+  "name": "@qa-init/x402",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@x402/core": "^2.33.0",
+    "@x402/hedera": "^2.33.0"
+  }
+}

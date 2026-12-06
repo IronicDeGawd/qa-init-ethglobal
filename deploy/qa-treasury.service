@@ -1,0 +1,18 @@
+[Unit]
+Description=qa-init LLM treasury (x402-paid Claude gateway)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__REPO__/apps/treasury
+ExecStart=/usr/bin/node src/server.mjs
+Restart=always
+RestartSec=3
+Environment=NODE_ENV=production
+# Loopback only: the agent on this machine is the only client. Never put it behind the public proxy.
+Environment=TREASURY_HOST=127.0.0.1
+Environment=TREASURY_PORT=18795
+
+[Install]
+WantedBy=multi-user.target

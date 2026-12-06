@@ -7,6 +7,8 @@ import { q, one, sha256, claimJob, finishJob } from '@qa-init/db';
 import { mirror, sleep } from '@qa-init/hedera';
 import { verifyReport, findDuplicate, reviewSession } from './verify.mjs';
 import * as chain from './chain.mjs';
+import * as secondOpinion from './second-opinion.mjs';
+import { ledgerRows } from './llm-pay.mjs';
 
 const POLL_MS = 2000;
 const HCS_MSG_USD = 0.0008; // fixed HCS submit fee (USD-pegged), two messages per job
@@ -16,6 +18,19 @@ async function ledger(kind, amountUsd, { campaignId, reportId, txId, note } = {}
     [kind, amountUsd, campaignId ?? null, reportId ?? null, txId ?? null, note ?? null]);
   return { kind, amountUsd, txId };
 }
+
+/** Book a job's Claude calls as LLM_COST rows; calls paid to the LLM treasury carry their Hedera tx id. */
+async function bookLlm(calls, note, ctx, opts) {
+  const out = [];
+  for (const r of ledgerRows(calls, note, opts)) out.push(await ledger('LLM_COST', r.amountUsd, { ...ctx, txId: r.txId, note: r.note }));
+  return out;
+}
+
+/** When a job fails part-way, its treasury payments already happened on-chain: book them, then fail as before. */
+const bookPaidThenThrow = (calls, note, ctx) => async (e) => {
+  await bookLlm(calls, `${note} (job failed)`, ctx, { paidOnly: true }).catch((err) => console.error(`could not book paid LLM calls: ${err.message}`));
+  throw e;
+};
 
 /** Real network cost of the agent's own transactions, from the mirror node, in USD. */
 async function gasCostUsd(txIds) {
@@ -117,16 +132,31 @@ export async function handleVerifyReport(browser, { reportId }) {
   // 1. Verify first. If the agent itself fails (browser, model, network), the developer is not charged.
   const { events, consoleErrors, failedRequests } = await sessionEvents(report.session_id);
   const t0 = Date.now();
-  const v = await verifyReport({ browser, appUrl: campaign.app_url, events, consoleErrors, failedRequests, report, testAccount: campaign.test_account });
+  const calls = []; const LLM_NOTE = 'Sonnet plan + Haiku judge';
+  const v = await verifyReport({ browser, appUrl: campaign.app_url, events, consoleErrors, failedRequests, report, testAccount: campaign.test_account, calls })
+    .catch(bookPaidThenThrow(calls, LLM_NOTE, ctx));
   let verdict = v.verdict; let reason = v.reason; let duplicateOf = null; let llm = v.llmCostUsd;
   if (verdict === 'REPRODUCED') {
     const priors = (await q("SELECT id, title, actual, reason FROM reports WHERE campaign_id=$1 AND verdict='REPRODUCED' AND id<>$2",
       [campaign.id, reportId])).rows;
-    const d = await findDuplicate(report, v.expect, priors);
+    const d = await findDuplicate(report, v.expect, priors, calls).catch(bookPaidThenThrow(calls, LLM_NOTE, ctx));
     llm += d.costUsd;
     if (d.duplicateOf) { verdict = 'DUPLICATE'; duplicateOf = d.duplicateOf; reason = `Real, but already paid as ${d.duplicateOf}: ${d.reason}`; }
   }
-  entries.push(await ledger('LLM_COST', -llm, { ...ctx, note: 'Sonnet plan + Haiku judge' }));
+  entries.push(...await bookLlm(calls, LLM_NOTE, ctx, { keepZero: true }));
+
+  // 1b. Undecided: the agent buys a second opinion for the developer, paid from its own account over x402.
+  // Advice only. It never changes the verdict, and a failed purchase never blocks it.
+  if (verdict === 'INCONCLUSIVE' && v.evidence?.runLog?.length && secondOpinion.enabled()) {
+    try {
+      const spent = -Number((await one("SELECT coalesce(sum(amount_usd),0) AS usd FROM ledger WHERE kind='INPUT_COST'")).usd);
+      if (spent >= secondOpinion.BUDGET_USD) throw new Error(`x402 budget of $${secondOpinion.BUDGET_USD} is used up`);
+      const o = await secondOpinion.buySecondOpinion({ report, reason, steps: v.evidence?.runLog ?? [], errors: v.evidence?.errors ?? [] });
+      entries.push(await ledger('INPUT_COST', -o.costUsd, { ...ctx, txId: o.txId, note: `second opinion from ${o.sellerHost} over x402 (${o.amount} of ${o.asset})` }));
+      v.evidence.secondOpinion = { text: o.text, model: o.model, seller: o.sellerHost, payTo: o.seller, txId: o.txId, costUsd: o.costUsd };
+      console.log(`[${reportId}] bought a second opinion from ${o.sellerHost} for $${o.costUsd.toFixed(4)} (${o.txId})`);
+    } catch (e) { console.error(`[${reportId}] no second opinion: ${e.message}`); }
+  }
 
   // 2. The verification happened: charge the flat report fee.
   const reportHash = sha256(`${report.id}|${report.title}|${report.actual}`);
@@ -184,14 +214,16 @@ export async function handleReviewSession({ sessionId }) {
   const tester = await one('SELECT * FROM testers WHERE id=$1', [sess.tester_id]);
   const amount = Number(campaign.payouts?.session ?? 0);
   const paid = await one("SELECT 1 FROM sessions WHERE campaign_id=$1 AND tester_id=$2 AND verdict='ACCEPTED'", [campaign.id, tester.id]);
-  let accepted = false; let reason; let costUsd = 0; let stats = {};
+  let accepted = false; let reason; let stats = {};
+  const calls = []; const llmNote = `session review ${sessionId}`;
   if (amount <= 0) reason = 'campaign pays no session reward';
   else if (paid) reason = 'session reward already paid to this tester in this campaign';
   else if ((await budgetLeft(campaign)).left < chain.toMicro(amount * (1 + chain.FEE_RATE))) reason = 'campaign budget too low for a session reward';
-  else ({ accepted, reason, costUsd, stats } = await reviewSession((await sessionEvents(sessionId)).events, campaign.app_url));
+  else ({ accepted, reason, stats } = await reviewSession((await sessionEvents(sessionId)).events, campaign.app_url, calls)
+    .catch(bookPaidThenThrow(calls, llmNote, { campaignId: campaign.id })));
   const ctx = { campaignId: campaign.id, sessionId };
   const entries = [];
-  if (costUsd) entries.push(await ledger('LLM_COST', -costUsd, { campaignId: campaign.id, note: `session review ${sessionId}` }));
+  entries.push(...await bookLlm(calls, llmNote, { campaignId: campaign.id }));
   let payoutTx = null; let hcsSeq = null;
   if (accepted) {
     const verdictMsg = { type: 'qa-init/session', v: 1, agent: chain.dep.uaid ?? null, sessionId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,

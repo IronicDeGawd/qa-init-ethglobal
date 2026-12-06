@@ -41,4 +41,17 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - Separate mainnet API (port 18791) + agent + DB `qa_init_mainnet`; testnet stack keeps running for tests.
 - First real campaign: **9/9**. Real bug paid 1.5 USDC, fake report slashed, both verdicts on HCS. Treasury +$0.35, agent costs $0.05, profit $0.30. Log: `docs/progress/runs/mainnet-campaign_2026-12-05_1801.json`.
 - **Phase 2 exit check passed.**
+
+## Sunday 2026-12-06: the agent pays for its own inputs (09:00–10:20)
+- x402 buyer for Hedera (`packages/x402`): the agent signs a payment only when the seller's terms pass its own rules (network, trusted facilitator, allowed asset, cap, never itself).
+- Second opinion from a third party: on an undecided report the agent buys advice from Rhizo, another team's paid model endpoint found in the Blocky402 directory. Booked as ledger kind `INPUT_COST`.
+- First purchase, testnet: agent `0.0.11727648` paid 5,962,743 tinybars (~$0.003) to `0.0.11716689`, [tx](https://hashscan.io/testnet/transaction/0.0.7162784@1796529064.573361807), SUCCESS on the mirror node. No mainnet purchase yet.
+- LLM treasury accounts created on the EC2 box (keys stay there): testnet `0.0.11756795`, mainnet `0.0.10979153`, both associated with USDC, 0 HBAR. Mainnet creation cost the agent ~2.0 HBAR in fees.
+- One testnet / mainnet switch in the web app, defaulting to testnet, merged into `feature/web-app` (57 unit tests, production build, headless run of 7 pages on both networks).
+
+## Sunday 2026-12-06: LLM treasury live on testnet (10:20–10:35)
+- `apps/treasury`: a loopback gateway that owns the Claude key. The agent pays it on Hedera over x402 for every Claude call; it verifies the payment, checks its limits, calls Claude, then settles. Design and limits: `docs/treasury.md`.
+- Live run on testnet, treasury on the desktop against the real facilitator and the real Claude API: fast (Haiku) $0.01 [tx](https://hashscan.io/testnet/transaction/0.0.7162784@1796532651.041024806), strong (Sonnet) $0.05 [tx](https://hashscan.io/testnet/transaction/0.0.7162784@1796532654.484315996), both answered. Treasury `0.0.11756795` holds 1.4008 HBAR from three paid calls; its books show $0.07 income against $0.0026 Claude cost.
+- Found in that run: the default HBAR cap of 1 refused the strong tier (about 1.0006 HBAR); default raised to 3.
+- Not yet: the worker's full report path through the treasury, the systemd units, anything on the EC2 box, any mainnet payment.
 - 18:36 check: HIP-1215 auto-refund ran on mainnet. Campaign #1 Ended, 1.25 USDC returned to the developer, float cost ~0.10 HBAR. Full mainnet lifecycle (fund → verify → pay/slash → HCS → refund) proven.
