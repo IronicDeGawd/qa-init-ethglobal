@@ -1,6 +1,6 @@
 // Live check of the hosted demo shop with the tester package, against the real API and the real agent:
-// sign in as a pre-bonded tester, reproduce the planted checkout bug, report it, end the session, and wait for the
-// agent's verdict. Run where data/demo-campaign-testnet.json lives (testnet play money only).
+// start a session for a pre-bonded tester (handoff pass, as qa-init's tester page does), redeem it on the shop,
+// reproduce the planted checkout bug, report it, end the session, and wait for the agent's verdict. Run where data/demo-campaign-testnet.json lives (testnet play money only).
 //
 //   SHOP_URL=https://try.example.com API_URL=https://testnet-api.example.com TESTER=1 node scripts/live.mjs
 import { readFile } from 'node:fs/promises';
@@ -22,14 +22,22 @@ const pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
 const apiCalls = []; page.on('response', (r) => { if (r.url().startsWith(API)) apiCalls.push(`${r.request().method()} ${new URL(r.url()).pathname} ${r.status()}`); });
 
 try {
-  await page.goto(`${SHOP}/tester`);
-  await page.locator('#qa-tester-id').waitFor({ timeout: 20000 });
-  await page.fill('#qa-tester-id', tester.testerId);
-  await page.fill('#qa-tester-key', tester.testerKey);
-  await page.waitForTimeout(6000); // let the bot check widget finish
-  await page.getByRole('button', { name: 'Start session' }).click();
+  // Sessions start on qa-init's own site. This script does what that page does, without the web app: start the
+  // session with handoff (the token Cloudflare's always-pass test key hands out), then open the shop's tester page
+  // with the one-time pass in the fragment; the package redeems it.
+  const res = await fetch(`${API}/api/tester-sessions`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ campaignId: rec.campaign.id, testerId: tester.testerId, testerKey: tester.testerKey, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', handoff: true }),
+  });
+  const started = await res.json().catch(() => ({}));
+  apiCalls.push(`POST /api/tester-sessions ${res.status} (script, handoff)`);
+  if (res.status !== 201 || !started.pass) throw new Error(`session start refused: ${res.status} ${started.error ?? ''}`);
+  if (started.appUrl && new URL(started.appUrl).host !== new URL(SHOP).host) console.log(`  note: the campaign's appUrl is ${started.appUrl}, not ${SHOP}: the redeem will be refused (origin)`);
+  step('session started with a handoff pass', started.sessionId);
+  await page.goto(`${SHOP}/tester#qa-pass=${encodeURIComponent(started.pass)}`);
   await page.getByRole('region', { name: 'qa-init tester session' }).waitFor({ timeout: 30000 });
-  step('signed in and the recording pill is showing', page.url());
+  if (page.url().includes('qa-pass')) throw new Error('the pass is still in the address bar');
+  step('pass redeemed and the recording pill is showing', page.url());
 
   await page.fill('#coupon', 'WELCOME5');
   for (let i = 0; i < 3; i++) await page.click('#add');
