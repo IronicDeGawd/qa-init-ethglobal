@@ -418,7 +418,7 @@ function KeyScreen({ campaign, net, onOpen }: { campaign: RegisteredCampaign; ne
   };
   return (
     <div className="flex flex-col gap-5">
-      <section className="flex flex-col gap-3 rounded-xl border border-[#4b4f8a] bg-[#1c1d33] px-4 py-5 sm:px-5" aria-labelledby="key-h">
+      <section className="flex flex-col gap-3 rounded-xl border border-violet/30 bg-violet/5 px-4 py-5 sm:px-5" aria-labelledby="key-h">
         <h2 id="key-h" className="text-lg font-medium">
           Save your developer key now. It is shown only once.
         </h2>

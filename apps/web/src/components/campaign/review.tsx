@@ -39,7 +39,7 @@ export function DevKeyBox({ devKey, onSave, sample }: { devKey: string | null; o
   }
   return (
     <form
-      className="flex flex-col gap-2 rounded-lg border border-[#4b4f8a] bg-[#1c1d33] px-4 py-3"
+      className="flex flex-col gap-2 rounded-lg border border-violet/30 bg-violet/5 px-4 py-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (draft.trim()) onSave(draft.trim());

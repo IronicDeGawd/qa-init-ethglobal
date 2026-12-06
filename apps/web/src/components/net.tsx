@@ -7,7 +7,7 @@
 import { Suspense, useEffect, useOptimistic, useRef, useTransition, type ComponentProps, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ButtonLink, HashScanLink } from "@/components/ui";
+import { ButtonLink, HashScanLink, MONO_LABEL } from "@/components/ui";
 import { defaultNet, NET_INFO, NETS, netCookie, parseNet, withNet, type Net } from "@/lib/network";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
@@ -72,7 +72,7 @@ function SwitchView({ net, onPick, disabled }: { net: Net | null; onPick: (n: Ne
     onPick(to);
   };
   return (
-    <div role="radiogroup" aria-label="Network" className="flex shrink-0 rounded-full border border-line p-0.5">
+    <div role="radiogroup" aria-label="Network" className="flex shrink-0 border border-line bg-panel">
       {NETS.map((n, i) => {
         const on = n === net;
         return (
@@ -90,11 +90,13 @@ function SwitchView({ net, onPick, disabled }: { net: Net | null; onPick: (n: Ne
             onClick={() => onPick(n)}
             onKeyDown={(e) => onKey(e, i)}
             className={cx(
-              "inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 font-mono text-xs font-medium",
-              on ? cx("bg-raise", n === "mainnet" ? "text-wait" : "text-text") : "text-mute hover:text-text",
+              "inline-flex min-h-8 items-center gap-2 px-3",
+              MONO_LABEL,
+              // Mainnet is filled in the caution colour, testnet in the action blue: the label always says which.
+              on ? cx("text-white", n === "mainnet" ? "bg-wait" : "bg-violet") : "text-mute hover:bg-raise hover:text-text",
             )}
           >
-            {on ? <i aria-hidden className={cx("block size-1.5 rounded-full", n === "mainnet" ? "bg-wait" : "bg-ok")} /> : null}
+            <i aria-hidden className={cx("block size-1.5", on ? "bg-white" : "bg-line")} />
             {n}
           </button>
         );

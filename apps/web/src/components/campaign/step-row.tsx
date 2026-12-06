@@ -14,7 +14,7 @@ export function StepRow({ n, title, hint, step, action, net }: { n: number; titl
       <span
         className={cx(
           "grid size-6 place-items-center rounded-full border font-mono text-xs",
-          step.state === "done" ? "border-ok bg-ok text-[#10231a]" : step.state === "failed" ? "border-no text-no" : "border-line text-mute",
+          step.state === "done" ? "border-ok bg-ok text-white" : step.state === "failed" ? "border-no text-no" : "border-line text-mute",
         )}
         aria-hidden
       >

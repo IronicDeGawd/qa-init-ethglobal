@@ -82,7 +82,7 @@ export function TesterHome() {
                 <span
                   className={
                     "grid size-6 place-items-center rounded-full border font-mono text-xs " +
-                    (done ? "border-ok bg-ok text-[#10231a]" : "border-line text-mute")
+                    (done ? "border-ok bg-ok text-white" : "border-line text-mute")
                   }
                   aria-label={done ? `Step ${i + 1}, done` : `Step ${i + 1}`}
                 >

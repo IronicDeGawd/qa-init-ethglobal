@@ -1,29 +1,29 @@
 import { Suspense } from "react";
 import { FullWidth } from "@/components/shell";
+import { HeroBand } from "@/components/landing/hero-band";
 import { LiveBooks, LiveBooksLoading } from "@/components/landing/live-books";
 import { ReplayExample } from "@/components/landing/replay-example";
-import { Hero, HowItWorks, LandingFooter, LandingNav, PricingAndVerdicts, SectionTitle, TwoWaysToEarn } from "@/components/landing/sections";
+import { FlowStrip, GetStarted, Hero, HowItWorks, LandingFooter, PricingAndVerdicts, SeeAVerdict, TwoWaysToEarn } from "@/components/landing/sections";
 
 export default function Home() {
   return (
     <FullWidth>
-    <div className="mx-auto w-full max-w-[1160px] px-5 sm:px-8">
-      <LandingNav />
-      <Hero />
-      <ReplayExample />
-      <HowItWorks />
-      <TwoWaysToEarn />
-      <PricingAndVerdicts />
-      <section className="pt-20">
-        <SectionTitle id="books" kicker="The agent's books">
-          The agent runs as a business with its own account. These are its live books on Hedera, for the network picked at the top.
-        </SectionTitle>
+      <HeroBand />
+      <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-8">
+        <Hero />
         <Suspense fallback={<LiveBooksLoading />}>
           <LiveBooks />
         </Suspense>
-      </section>
-      <LandingFooter />
-    </div>
+        <FlowStrip />
+        <HowItWorks />
+        <SeeAVerdict>
+          <ReplayExample />
+        </SeeAVerdict>
+        <TwoWaysToEarn />
+        <PricingAndVerdicts />
+        <GetStarted />
+        <LandingFooter />
+      </div>
     </FullWidth>
   );
 }
