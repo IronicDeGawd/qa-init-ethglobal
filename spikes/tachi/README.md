@@ -11,9 +11,14 @@ node --env-file=../../.env deposit.mjs --sats 100000          # prints the plan
 node --env-file=../../.env deposit.mjs --sats 100000 --yes    # OWNER: moves test coins
 node --env-file=../../.env core.mjs                           # dry run (default)
 node --env-file=../../.env core.mjs --send                    # OWNER: real Signet transactions
+node --env-file=../../.env fund-roles.mjs                     # plan: sats for the e2e's developer + tester keys
+node --env-file=../../.env fund-roles.mjs --yes               # OWNER: two ledger transfers, 1,500 sats each
 ```
 
-All three read the seed phrase from `TACHI_MNEMONIC` (repo-root `.env`). Nothing prints or writes it.
+All of them read the seed phrase from `TACHI_MNEMONIC` (repo-root `.env`). Nothing prints or writes it. The role
+keys (tester /1, treasury /2, developer /3) come from `packages/tachi/signer.mjs` (`ROLE_INDEX`,
+`signerFromMnemonic`, built on ethers' BIP32), and `wallet.mjs` stops if the Tachi wallet package derives any of
+them differently.
 
 ## The flow, as verified
 
@@ -55,6 +60,10 @@ sats, then EVM deploys and calls).
    - Sign with `getEvmNonce`, send with `sendEvmTx` (code 0 = in the mempool), then poll `getEvmReceipt`.
      Status 0 means the call failed but was applied: gas charged, nonce used.
 6. `TxVaultOpen` (`registerVault`) is optional: it only makes the vault discoverable. EVM use doesn't need it.
+7. **Ledger transfer** (`fund-roles.mjs`, docs /vault/vtxo "Ledger Transfers"): `buildTachiTxLedgerTransfer`
+   pays another x-only key from the owner's VTXOs with exact change and a 1 sat fee, no Bitcoin-layer spend.
+   The envelope carries no input amounts and the daemon burns any excess, so the script checks
+   `summarizeTachiTxValue` (payment, fee, burn 0) against amounts it fetched itself before it signs.
 
 ## What each script does
 

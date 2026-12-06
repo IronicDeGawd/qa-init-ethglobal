@@ -28,7 +28,7 @@ export function createTachiChain({ deployment, agent, tachi = makeTachi() }) {
   const tokenView = async (fn, args = []) => tokenIface.decodeFunctionResult(fn, await tachi.read(token, tokenIface.encodeFunctionData(fn, args)));
   const callEscrow = (signer, fn, args, opts = {}) => tachi.send(signer, { to: escrow, data: escrowIface.encodeFunctionData(fn, args) }, { what: fn, ...opts });
   const callToken = (signer, fn, args, opts = {}) => tachi.send(signer, { to: token, data: tokenIface.encodeFunctionData(fn, args) }, { what: `token.${fn}`, ...opts });
-  const needAgent = () => { if (!agent) throw new Error('no agent signer: set TACHI_PRIVATE_KEY'); return agent; };
+  const needAgent = () => { if (!agent) throw new Error('no agent signer: set TACHI_MNEMONIC or TACHI_PRIVATE_KEY'); return agent; };
 
   /** On-chain campaign: { developer, remaining, paidOut, fees, endsAt, status } (micro USDC; status 1 = Active, 2 = Ended). */
   async function onchainCampaign(id) {

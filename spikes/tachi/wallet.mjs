@@ -6,6 +6,7 @@
 //   - the EVM account: msg.sender = Ethereum address of the same secp256k1 key (evmAddressFromPubKey).
 import { BitcoinCoreRpcClient, WalletAggregator, Keystore, getNetwork, deriveUserKey } from '@tachibtc/taurus-wallet-aggregator';
 import { evmAddressFromPubKey } from '@tachibtc/tachi-sdk-ts';
+import { signerFromMnemonic, ROLE_INDEX } from '../../packages/tachi/signer.mjs';
 
 export const RPC = (process.env.TACHI_RPC_URL || 'https://rpc-signet.tachibtc.com').replace(/\/$/, '');
 export const ESPLORA = (process.env.TACHI_ESPLORA_URL || getNetwork('signet').rpc.esplora).replace(/\/$/, '');
@@ -43,11 +44,13 @@ export function loadWallet(env = process.env) {
     sign: (digest) => Uint8Array.from(node.signSchnorr(Buffer.from(digest))),
   });
 
-  // Two more addresses from the same seed, public keys only: the tester who gets paid and the fee treasury.
-  // They never sign in the core spike (the escrow refuses to pay the campaign's own developer).
+  // The role keys are shared with packages/tachi (ROLE_INDEX, signerFromMnemonic), which the agent's e2e uses.
+  // Each one is derived here by the Tachi wallet package too, and the two derivations must agree.
+  if (signerFromMnemonic(mnemonic, ROLE_INDEX.agent).pubKey !== pubKey) throw new Error('packages/tachi and the Tachi wallet derive different keys');
   const extra = (index) => {
     const d = deriveUserKey(mnemonic, net, { index });
     const x = Buffer.from(String(d.publicKey), 'hex').subarray(1).toString('hex');
+    if (signerFromMnemonic(mnemonic, index).pubKey !== x) throw new Error(`packages/tachi and the Tachi wallet disagree on index ${index}`);
     return { index, path: d.path, pubKey: x, evm: evmAddressFromPubKey(x) };
   };
 
@@ -63,8 +66,9 @@ export function loadWallet(env = process.env) {
     btcWallet,
     taprootSigner,
     evmSigner,
-    tester: extra(1),
-    treasury: extra(2),
+    tester: extra(ROLE_INDEX.tester),
+    treasury: extra(ROLE_INDEX.treasury),
+    developer: extra(ROLE_INDEX.developer),
   };
 }
 

@@ -56,9 +56,11 @@ line('EVM gas price', `${fee.min_gas_price} millisat/gas (1,000 gas = 1 sat); ma
 const g = await getJson(`${RPC}/tachi_feeEstimate?type=evm_call&gas=1000000`);
 line('worst-case tx', `${g.gas_fee_sat} sats reserved for a 1,000,000-gas transaction (unused part comes back)`);
 
-console.log('\nOther addresses from the same seed (no keys needed in the core spike)');
-line('tester (paid)', `${w.tester.evm}  ${w.tester.path}`);
-line('treasury (fees)', `${w.treasury.evm}  ${w.treasury.path}`);
+console.log('\nOther addresses from the same seed (the agent e2e signs as tester and developer; fund-roles.mjs gives them sats)');
+for (const [name, k] of [['tester (paid)', w.tester], ['treasury (fees)', w.treasury], ['developer (funds)', w.developer]]) {
+  const kv = await vtxosOf(k.pubKey).catch(() => ({ total: '?' }));
+  line(name, `${k.evm}  ${k.path}  ${kv.total} sats`);
+}
 
 const ready = v.total >= 3_000;
 console.log(`\n${ready ? 'READY' : 'NOT READY'}: core.mjs --send needs about 3,000 spendable sats in VTXOs; this key has ${v.total}.`);

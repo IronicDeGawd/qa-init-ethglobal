@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1.js';
 import { evmAddressFromPubKey } from '@tachibtc/tachi-sdk-ts';
+import { HDNodeWallet } from 'ethers';
 
 const N = secp256k1.Point.Fn.ORDER;
 const toHex = (b) => Buffer.from(b).toString('hex');
@@ -64,4 +65,44 @@ export function deriveRoleSigner(rawKey, label, opts = {}) {
 export function signerFromEnv(env = process.env, name = 'TACHI_PRIVATE_KEY') {
   if (!env[name]) throw new Error(`${name} is not set: a funded Tachi Signet key is needed (see docs/tachi.md)`);
   return makeSigner(env[name], { tweak: env.TACHI_KEY_TWEAK || 'none', label: 'agent' });
+}
+
+// --------------------------------------------------------------------------------- seed phrase (TACHI_MNEMONIC)
+// The Tachi wallet packages derive a Signet wallet's key at BIP84 m/84'/1'/0'/0/0 (deriveUserKey with
+// getNetwork('signet')). That one key is the tb1q address the faucet pays, the vault user key, the VTXO owner
+// and the EVM msg.sender. The roles below are the next receive indexes of the same seed, as spikes/tachi uses.
+export const SIGNET_PATH = "m/84'/1'/0'/0";
+export const ROLE_INDEX = Object.freeze({ agent: 0, tester: 1, treasury: 2, developer: 3 });
+export const ROLES = Object.freeze(Object.keys(ROLE_INDEX));
+
+/** The signer at receive index `index` of a BIP39 seed phrase (no passphrase), as the Tachi Signet wallet derives it. */
+export function signerFromMnemonic(mnemonic, index = 0, { label = `index ${index}` } = {}) {
+  if (!Number.isInteger(index) || index < 0 || index > 1000) throw new Error(`bad derivation index: ${index}`);
+  const phrase = String(mnemonic || '').trim().replace(/\s+/g, ' ');
+  if (!phrase) throw new Error('empty seed phrase');
+  let node;
+  try { node = HDNodeWallet.fromPhrase(phrase, '', `${SIGNET_PATH}/${index}`); } catch {
+    throw new Error('TACHI_MNEMONIC is not a valid BIP39 English seed phrase (12 or 24 words, checksum)'); // never echo the phrase
+  }
+  return makeSigner(node.privateKey, { label });
+}
+
+/**
+ * Every role's signer from env. TACHI_MNEMONIC wins when both are set:
+ *   seed phrase: agent m/84'/1'/0'/0/0, tester /1, treasury /2, developer /3 (the deployed escrow's treasury is /2);
+ *   TACHI_PRIVATE_KEY: agent = that key (TACHI_KEY_TWEAK honoured), the others from deriveRoleSigner.
+ * Returns { source, agent, tester, treasury, developer }. Only public parts can leave a signer.
+ */
+export function rolesFromEnv(env = process.env) {
+  if (env.TACHI_MNEMONIC) {
+    const out = { source: 'mnemonic' };
+    for (const role of ROLES) out[role] = signerFromMnemonic(env.TACHI_MNEMONIC, ROLE_INDEX[role], { label: role });
+    return Object.freeze(out);
+  }
+  if (env.TACHI_PRIVATE_KEY) {
+    const out = { source: 'hex', agent: signerFromEnv(env) };
+    for (const role of ROLES.slice(1)) out[role] = deriveRoleSigner(env.TACHI_PRIVATE_KEY, role);
+    return Object.freeze(out);
+  }
+  throw new Error('set TACHI_MNEMONIC (seed phrase) or TACHI_PRIVATE_KEY (hex) in the repo-root .env: a funded Tachi Signet key is needed (see docs/tachi.md)');
 }
