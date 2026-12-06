@@ -44,6 +44,12 @@ export async function verifyOperatorKey(accountId = OPERATOR_ID, key = OPERATOR_
 export const OPERATOR_ID = NETWORK === 'mainnet' ? process.env.HEDERA_MAINNET_OPERATOR_ID : process.env.HEDERA_OPERATOR_ID;
 const OPERATOR_KEY = NETWORK === 'mainnet' ? process.env.HEDERA_MAINNET_OPERATOR_KEY : process.env.HEDERA_OPERATOR_KEY;
 
+/** The operator's private key, DER-encoded, for signing inside this process (x402 payments). Never log it. */
+export function operatorKeyDer() {
+  if (!OPERATOR_KEY) throw new Error(`operator for ${NETWORK} not set in the repo-root .env`);
+  return parseKey(OPERATOR_KEY).toStringDer();
+}
+
 export function makeClient(accountId = OPERATOR_ID, key = OPERATOR_KEY) {
   if (!accountId || !key) throw new Error(`operator for ${NETWORK} not set in the repo-root .env`);
   const c = NETWORK === 'mainnet' ? Client.forMainnet() : Client.forTestnet();
