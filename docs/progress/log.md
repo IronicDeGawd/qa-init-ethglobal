@@ -122,5 +122,13 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - Tachi rail: campaign #4 funded with the command-line tool and registered through the form's Bitcoin option (`c_8a1141e088174f39`); a tester saved a Tachi address from the tester page.
 - The one failed check read the new Tachi campaign's page before it had loaded; a separate headless check shows the rail tag there, and the script now waits for it.
 
+## Sunday 2026-12-06: tester sign-in moved to qa-init's own site (19:46–20:05)
+- Why: the package showed the Cloudflare person check on the developer's host, and a Turnstile key is tied to a list of hostnames, so every project would have needed its host added to our widget.
+- Now (PR #33): a tester presses Start session on qa-init's tester page, passes the person check there, and the browser is sent to the app with a one-time pass (120 s, single use, bound to the campaign and its host). The package redeems it and starts recording; it shows no form and loads no Turnstile. The old in-app form stays as an option for local development; the API route without `handoff` is unchanged.
+- Live on the testnet stack, in a browser window on the server: pass handoff, redeem, recording, report, session end, and the agent's verdict (DUPLICATE, as expected for an already-paid bug). Then the real click path from the tester page: person check passed on our site, landed in the try-it shop, pass gone from the address bar, recording pill showing, no Turnstile request on the shop.
+- An automated browser without the normal-window flag was refused at redeem (403) by the bot detector, as intended.
+- Seven campaigns left by my wallet test runs were marked `TEST_RUN` in the testnet database so the open list shows only real ones.
+- README: a prize-rule checklist with links to verify each row (PR #32).
+
 ## Saturday 2026-12-05, late
 - 18:36 check: HIP-1215 auto-refund ran on mainnet. Campaign #1 Ended, 1.25 USDC returned to the developer, float cost ~0.10 HBAR. Full mainnet lifecycle (fund → verify → pay/slash → HCS → refund) proven.
