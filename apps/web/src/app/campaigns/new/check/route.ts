@@ -1,6 +1,7 @@
 // Install check for the new-campaign form: does the developer's app answer at /tester with the qa-init page?
 // Runs on the server because the developer's app will not send CORS headers to the browser. It only ever fetches
-// `<public app>/tester`, refuses private addresses, follows no redirects, and returns a sentence, never the page.
+// `<public app>/tester`, refuses private addresses, follows no redirect except the same host's `/tester` ->
+// `/tester/`, and returns a sentence, never the page.
 import { lookup } from "node:dns/promises";
 import { isPrivateAddress, normaliseAppUrl, readInstallCheck, type InstallCheck } from "@/lib/developer-api";
 
@@ -25,7 +26,17 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(6000), headers: { accept: "text/html" }, cache: "no-store" });
+    const get = (u: URL) => fetch(u, { redirect: "manual", signal: AbortSignal.timeout(6000), headers: { accept: "text/html" }, cache: "no-store" });
+    let res = await get(url);
+    // Static file hosts answer /tester with a redirect to /tester/. Follow that one hop on the same host, nothing else.
+    const location = res.headers.get("location");
+    if (res.status >= 300 && res.status < 400 && location) {
+      const next = new URL(location, url);
+      if (next.origin === url.origin && next.pathname === "/tester/" && !next.search) {
+        await res.body?.cancel().catch(() => {});
+        res = await get(next);
+      }
+    }
     const text = res.body ? await readCapped(res.body) : "";
     return Response.json(readInstallCheck(res.status, text, res.headers.get("location")));
   } catch {
