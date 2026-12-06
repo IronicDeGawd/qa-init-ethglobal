@@ -101,5 +101,13 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - Not reached in that run: creating the campaign, staking a bond and the developer's Pay button. The testnet agent account ran short of test HBAR for the setup; the run resumes after a faucet top-up.
 - Still not verified: any mainnet payment by the agent.
 
+## Sunday 2026-12-06: the web app's wallet steps on testnet, after the top-up (18:05–18:45)
+- Same script, clean run from a fresh throwaway account: **12 of 14 checks**, no page errors.
+- Funding a campaign from the form works end to end: install check, connect, allowance, `createCampaign`, registration with the API. Campaign `c_cf767df7bd87d8c4`, chain #26, 5 test USDC left the wallet.
+- Staking from the tester page works: register, connect, allowance, stake; 0.5 test USDC bond in the escrow.
+- The agent verified a real bug on that campaign (REPRODUCED, high), and the developer's Pay button on the campaign page reached the API: the report moved from DUPLICATE to REPRODUCED (low), verdict topic message 56.
+- The two failed checks are the payouts. The script used one account as both developer and tester, and the escrow refuses to pay a campaign's own developer (`NotAllowed`). The reports are recorded with nothing paid, which is the intended result for that case. A payout after a developer's decision is covered by the phase 2 suite through the API, not yet from the page with two separate accounts.
+- Hedera's testnet mirror node and public RPC ran several minutes behind during these runs; earlier attempts failed on that, not on the site.
+
 ## Saturday 2026-12-05, late
 - 18:36 check: HIP-1215 auto-refund ran on mainnet. Campaign #1 Ended, 1.25 USDC returned to the developer, float cost ~0.10 HBAR. Full mainnet lifecycle (fund → verify → pay/slash → HCS → refund) proven.
