@@ -2,6 +2,7 @@
 // plain-language reading of ledger entries. No React and no `@/` imports, so it runs under `node --test`.
 // The network itself (type, API hosts, mirror node, HashScan) lives in ./network.ts.
 import { apiBase, hashscanUrl, mirrorApi, type Net } from "./network.ts";
+import { isPrivateAddress } from "./developer-api.ts";
 
 // ---------------------------------------------------------------- shapes (as the live API returns them)
 
@@ -182,11 +183,14 @@ export function appLabel(appUrl: string): { name: string; host: string } {
   }
 }
 
-/** True for addresses a tester's browser cannot open (the API's own test runs use a local shop). */
+/**
+ * True for addresses only the machine that ran them can open: localhost, loopback, private and link-local addresses.
+ * The API's own end-to-end test runs use a local shop at http://127.0.0.1:4173.
+ */
 export function isLocalUrl(appUrl: string): boolean {
   try {
-    const h = new URL(appUrl).hostname;
-    return h === "localhost" || h.endsWith(".localhost") || /^127\./.test(h) || h === "0.0.0.0" || h === "[::1]";
+    const h = new URL(appUrl).hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    return h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || isPrivateAddress(h);
   } catch {
     return true;
   }

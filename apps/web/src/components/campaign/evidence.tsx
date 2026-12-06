@@ -1,9 +1,9 @@
 // What the agent saw when it checked one report: the two step traces side by side, its screenshot, errors and money.
 import type { ReactNode } from "react";
-import { HashScanLink, Usdc, VerdictTag } from "@/components/ui";
-import { hashscanTxId, pairSteps, type Report } from "@/lib/developer-api";
+import { HashScanLink, VerdictTag } from "@/components/ui";
+import { hashscanTxId, pairSteps, type ReadReport } from "@/lib/developer-api";
 import type { Net } from "@/lib/network";
-import { plainOutcome } from "@/lib/reports";
+import { moneySummary, plainOutcome, reportLabel } from "@/lib/reports";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
@@ -11,15 +11,15 @@ export function Evidence({
   report,
   net,
   apiBase,
-  paidUsdc,
+  live,
   verdictsTopicId,
   duplicateTitle,
   onShowReport,
 }: {
-  report: Report;
+  report: ReadReport;
   net: Net;
   apiBase: string | null;
-  paidUsdc: number;
+  live: boolean;
   verdictsTopicId?: string;
   duplicateTitle?: string;
   onShowReport: (id: string) => void;
@@ -29,6 +29,7 @@ export function Evidence({
   const testerErrors = ev?.testerErrors ?? [];
   const agentErrors = ev?.errors ?? [];
   const failed = ev?.failedRequests ?? [];
+  const tag = reportLabel(report, live);
 
   return (
     <article className="flex flex-col gap-5 rounded-xl border border-line bg-panel p-4 sm:p-5" aria-labelledby="evidence-h">
@@ -38,10 +39,15 @@ export function Evidence({
           {report.title}
         </h3>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <VerdictTag verdict={report.verdict} severity={report.verdict === "REPRODUCED" ? report.severity : undefined} />
+          <VerdictTag
+            verdict={report.verdict}
+            severity={report.verdict === "REPRODUCED" ? report.severity : undefined}
+            label={tag.label}
+            tone={tag.tone}
+          />
           {report.reviewedBy === "developer" ? <span className="text-[13px] text-dim">decided by you</span> : null}
         </div>
-        <p className="text-sm text-mute">{plainOutcome({ ...report, paidUsdc })}</p>
+        <p className="text-sm text-mute">{plainOutcome(report, live)}</p>
       </header>
 
       <section className="grid gap-3 sm:grid-cols-2">
@@ -66,7 +72,7 @@ export function Evidence({
         </p>
       ) : null}
 
-      {report.verdict === "PENDING" && !ev ? (
+      {report.verdict === "PENDING" && !ev && !report.stuck ? (
         <p className="rounded-lg border border-dashed border-line px-4 py-6 text-center text-sm text-mute">
           The agent is repeating the tester&apos;s steps right now. The steps, a screenshot and any errors appear here when it finishes.
         </p>
@@ -137,18 +143,9 @@ export function Evidence({
       ) : null}
 
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-sm">
-        <span className="text-mute">
-          {paidUsdc > 0 ? (
-            <>
-              Paid <Usdc amount={paidUsdc} /> to the tester.
-            </>
-          ) : report.verdict === "NOT_REPRODUCED" ? (
-            "The tester was not paid and lost 0.10 USDC of their bond."
-          ) : report.moneyError ? (
-            <span className="text-wait">Payment failed: {report.moneyError}</span>
-          ) : (
-            "No money has moved for this report."
-          )}
+        <span className="flex flex-col gap-1 text-mute">
+          <span>{moneySummary(report)}</span>
+          {report.moneyError ? <span className="text-wait">A money step failed and needs a manual look: {report.moneyError}</span> : null}
         </span>
         <span className="flex flex-wrap gap-x-4 gap-y-1">
           {report.payoutTx ? (

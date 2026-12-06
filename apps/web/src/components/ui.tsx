@@ -69,10 +69,10 @@ export function Usdc({ amount, sign }: { amount: number; sign?: boolean }) {
 }
 
 /** The verdict in words. Colour is never the only signal: the label always says what it is. */
-export function VerdictTag({ verdict, severity }: { verdict: Verdict; severity?: string }) {
+export function VerdictTag({ verdict, severity, label, tone }: { verdict: Verdict; severity?: string; label?: string; tone?: Tone }) {
   return (
-    <span className={cx("whitespace-nowrap font-mono text-xs font-medium", TONE_TEXT[VERDICT_TONE[verdict]])}>
-      {VERDICT_LABEL[verdict]}
+    <span className={cx("whitespace-nowrap font-mono text-xs font-medium", TONE_TEXT[tone ?? VERDICT_TONE[verdict]])}>
+      {label ?? VERDICT_LABEL[verdict]}
       {severity ? `, ${severity}` : ""}
     </span>
   );

@@ -1,15 +1,14 @@
 "use client";
-// Tester home: what a tester does, registration with the key shown once, bond status, open campaigns, and an honest
-// note about reports. Serves both bug testers and consumers who just use apps.
-import Link from "next/link";
+// Tester home: what a tester does, registration with the key shown once, bond status, open campaigns, and the
+// tester's own reports. Serves both bug testers and consumers who just use apps.
 import { useEffect, useState } from "react";
 import { Card, Explain } from "@/components/ui";
 import { useNet } from "@/components/net";
-import { withNet } from "@/lib/network";
 import { forgetTester, loadTester, saveTester, type SavedTester } from "@/lib/tester-store";
 import { OpenCampaigns } from "./open-campaigns";
 import { TesterProfilePanel } from "./profile";
 import { ExistingTesterForm, KeyOnce, RegisterForm } from "./register";
+import { YourReports } from "./your-reports";
 
 const STEPS = [
   {
@@ -131,16 +130,7 @@ export function TesterHome() {
 
       <OpenCampaigns network={network} />
 
-      <Card title="Your reports">
-        <p className="px-4 py-5 text-sm text-mute">
-          Your reports cannot be listed here yet: the API has no way to look reports up by tester. Every verdict is public on the
-          agent&apos;s verdicts topic (the link is at the bottom of the{" "}
-          <Link className="text-violet underline-offset-2 hover:underline" href={withNet("/books", network)}>
-            agent books
-          </Link>
-          ), and paid bugs and sessions arrive in your account as USDC, which the Earned figure above adds up.
-        </p>
-      </Card>
+      <YourReports network={network} saved={saved} />
     </div>
   );
 }

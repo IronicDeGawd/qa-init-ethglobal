@@ -3,7 +3,7 @@
 // Every step shows its real state; a step is only "done" when the network or the API confirmed it.
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Button, ButtonLink, HashScanLink } from "@/components/ui";
+import { Button, ButtonLink } from "@/components/ui";
 import {
   budgetCoverage,
   campaignIdFromLogs,
@@ -23,15 +23,15 @@ import {
   type InstallCheck,
   type RegisteredCampaign,
 } from "@/lib/developer-api";
+import { saveDeveloper } from "@/lib/developer-store";
 import { apiBase, NET_INFO, withNet, type Net } from "@/lib/network";
+import { idle, StepRow, type Step } from "./step-row";
 import { accountIdFor, connectWallet, getWallet, readCall, sendAndWait, walletErrorText } from "./wallet";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 const INPUT = "min-h-10 w-full min-w-0 rounded-lg border border-line bg-bg px-3 text-sm";
 const fundedKey = (net: Net) => `qa-init:funded:${net}`;
 
-type Step = { state: "idle" | "working" | "done" | "failed"; note?: string; tx?: string };
-const idle: Step = { state: "idle" };
 
 export function NewCampaignForm({ net, agent }: { net: Net; agent: AgentInfo | null }) {
   const router = useRouter();
@@ -105,6 +105,8 @@ export function NewCampaignForm({ net, agent }: { net: Net; agent: AgentInfo | n
       return;
     }
     sessionStorage.removeItem(fundedKey(net));
+    // Pre-fills "Show only campaigns funded by" on the campaigns list.
+    saveDeveloper(localStorage, net, developerAccountId);
     setStep("register", { state: "done" });
     setCreated(out.campaign);
   };
@@ -354,40 +356,6 @@ function Field({ label, error, hint, children }: { label: string; error?: string
       </label>
       {children(id)}
       {error ? <span className="text-[13px] text-no">{error}</span> : hint ? <span className="text-[13px] text-dim">{hint}</span> : null}
-    </div>
-  );
-}
-
-function StepRow({ n, title, hint, step, action, net }: { n: number; title: string; hint: string; step: Step; action: ReactNode; net: Net }) {
-  return (
-    <div className="grid grid-cols-[28px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-b border-line px-4 py-3.5 last:border-b-0 sm:grid-cols-[28px_minmax(0,1fr)_auto] sm:px-5">
-      <span
-        className={cx(
-          "grid size-6 place-items-center rounded-full border font-mono text-xs",
-          step.state === "done" ? "border-ok bg-ok text-[#10231a]" : step.state === "failed" ? "border-no text-no" : "border-line text-mute",
-        )}
-        aria-hidden
-      >
-        {n}
-      </span>
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-sm">
-          {title}
-          <span className="sr-only">: {step.state === "idle" ? "not started" : step.state}</span>
-        </span>
-        <span className={cx("text-[13px] break-words", step.state === "failed" ? "text-no" : "text-dim")} role={step.state === "failed" ? "alert" : undefined}>
-          {step.note ?? hint}
-          {step.tx ? (
-            <>
-              {" "}
-              <HashScanLink network={net} kind="transaction" id={step.tx}>
-                View on HashScan
-              </HashScanLink>
-            </>
-          ) : null}
-        </span>
-      </span>
-      {action ? <span className="col-start-2 sm:col-start-3">{action}</span> : null}
     </div>
   );
 }

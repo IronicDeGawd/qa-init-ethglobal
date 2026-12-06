@@ -11,16 +11,17 @@ import {
   durationText,
   isLive,
   paidToTesters,
-  reportPaidUsdc,
+  readReport,
   sessionLength,
   sessionOutcome,
   sessionPaidUsdc,
   statusSentence,
   type CampaignBundle,
-  type Report,
+  type ReadReport,
 } from "@/lib/developer-api";
 import { withNet, type Net } from "@/lib/network";
-import { groupReports, plainOutcome, splitBudget, type Tone } from "@/lib/reports";
+import { isLocalUrl } from "@/lib/public-api";
+import { bondTaken, groupReports, plainOutcome, reportLabel, splitBudget, usdcText, type Tone } from "@/lib/reports";
 import { BudgetSplit } from "./budget-split";
 import { Evidence } from "./evidence";
 import { HowItWorks } from "./how-it-works";
@@ -42,7 +43,10 @@ export function CampaignView({
   proofNet,
   endsInMinutes,
   renderedAt,
+  initialReportId,
 }: {
+  /** A report to open first, from ?report= (the tester's list on /test links here). */
+  initialReportId?: string;
   /** When the server fetched the data; used for the first render before the browser clock takes over. */
   renderedAt?: number;
   bundle: CampaignBundle;
@@ -59,21 +63,31 @@ export function CampaignView({
   // Dates are formatted with the browser's locale, so only once mounted (clientNow); logic may use the server time.
   const clientNow = useNow();
   const now = clientNow ?? renderedAt ?? null;
-  const { reports, sessions, agent } = bundle;
+  const { sessions, agent } = bundle;
   const campaign =
     endsInMinutes != null && now != null ? { ...bundle.campaign, endsAt: new Date(now + endsInMinutes * 60_000).toISOString() } : bundle.campaign;
   const fees = agent?.fees ?? DEFAULT_FEES;
-  const groups = groupReports(reports);
+  // Before the clock is known, assume a funded campaign is live (the server render uses its own time).
+  const live = now == null ? campaign.status === "FUNDED" : isLive(campaign, now);
+  // Each report's money (paid, payout table, check fee) and whether a pending check is stuck, worked out once.
+  const reports = bundle.reports.map((r) => readReport(campaign, r, fees, { live, now: sample ? null : now, sessions }));
+  const groups = groupReports(reports, live);
   const [devKey, saveDevKey] = useDevKey(campaign.id);
+  const linked = initialReportId && reports.some((r) => r.id === initialReportId) ? initialReportId : null;
   const [selectedId, setSelectedId] = useState<string | null>(
-    () => (groups.needsYou[0] ?? groups.inProgress[0] ?? groups.settled[0])?.id ?? null,
+    () => linked ?? (groups.needsYou[0] ?? groups.inProgress[0] ?? groups.settled[0])?.id ?? null,
   );
   const [howOpen, setHowOpen] = useState(false);
   const evidenceRef = useRef<HTMLDivElement>(null);
   const selected = reports.find((r) => r.id === selectedId) ?? null;
 
+  // Opened from a link to one report: bring its evidence into view once.
+  useEffect(() => {
+    if (linked) evidenceRef.current?.scrollIntoView({ block: "start" });
+  }, [linked]);
+
   // While the agent is still working, refetch now and then so verdicts appear without a manual reload.
-  const working = !sample && reports.some((r) => r.verdict === "PENDING" || (r.verdict === "INCONCLUSIVE" && r.reviewedBy === "developer"));
+  const working = !sample && groups.inProgress.length > 0;
   useEffect(() => {
     if (!working) return;
     const t = setInterval(() => router.refresh(), 10_000);
@@ -88,7 +102,8 @@ export function CampaignView({
     }
   };
 
-  const live = now == null ? campaign.status === "FUNDED" : isLive(campaign, now);
+  // A local address (127.0.0.1, localhost, a private network) would open the visitor's own machine: never link it.
+  const localApp = isLocalUrl(campaign.appUrl);
   const split = splitBudget(campaign.budgetUsdc, campaign.spentUsdc, paidToTesters(campaign, reports, sessions));
   const feeNote = `Fees: the agent charges ${fees.reportFeeUsdc.toFixed(2)} USDC for each report it checks, plus ${Math.round(
     fees.payoutFeeRate * 100,
@@ -122,12 +137,19 @@ export function CampaignView({
           {statusSentence(campaign, reports, now ?? Number.NEGATIVE_INFINITY)}
         </h1>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-mute">
-          <span>
-            Testing{" "}
-            <a href={campaign.appUrl} target="_blank" rel="noreferrer" className="text-violet underline-offset-2 hover:underline">
-              {campaign.appUrl}
-            </a>
-          </span>
+          {localApp ? (
+            <span>
+              Testing <span className="font-mono text-text">{campaign.appUrl}</span>, a local test address that only opened on the machine that
+              ran this test
+            </span>
+          ) : (
+            <span>
+              Testing{" "}
+              <a href={campaign.appUrl} target="_blank" rel="noreferrer" className="text-violet underline-offset-2 hover:underline">
+                {campaign.appUrl}
+              </a>
+            </span>
+          )}
           <span className="font-mono">escrow campaign #{campaign.chainCampaignId}</span>
           <span className="font-mono">{net}</span>
           <button
@@ -147,7 +169,8 @@ export function CampaignView({
 
       <section aria-labelledby="needs-h" className="flex flex-col gap-3">
         <SectionHead id="needs-h" title="Needs you" count={groups.needsYou.length}>
-          Reports the agent could not decide. Nobody is paid or charged until you choose.
+          Reports the agent checked but could not decide. The tester is not paid or slashed until you choose; the check fee, if any, was
+          already charged when the agent checked the report.
         </SectionHead>
         {groups.needsYou.length ? (
           <>
@@ -167,7 +190,11 @@ export function CampaignView({
             ))}
           </>
         ) : (
-          <Empty>Nothing needs you right now. When the agent cannot tell whether a report is a real bug, it waits here for your decision.</Empty>
+          <Empty>
+            {live
+              ? "Nothing needs you right now. When the agent cannot tell whether a report is a real bug, it waits here for your decision."
+              : "Nothing needs you. The campaign has ended, so undecided reports can no longer be paid or rejected; they are listed under Done."}
+          </Empty>
         )}
       </section>
 
@@ -179,22 +206,26 @@ export function CampaignView({
         {reports.length === 0 ? (
           <Empty>
             No bug reports yet. Testers reach your app through{" "}
-            <a className="font-mono text-violet" href={`${campaign.appUrl.replace(/\/$/, "")}/tester`} target="_blank" rel="noreferrer">
-              {hostOf(campaign.appUrl)}/tester
-            </a>
+            {localApp ? (
+              <span className="font-mono text-text">{hostOf(campaign.appUrl)}/tester</span>
+            ) : (
+              <a className="font-mono text-violet" href={`${campaign.appUrl.replace(/\/$/, "")}/tester`} target="_blank" rel="noreferrer">
+                {hostOf(campaign.appUrl)}/tester
+              </a>
+            )}
             . A report shows up here within seconds and the agent checks it in about a minute.
           </Empty>
         ) : (
           <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
             <div className="flex flex-col gap-4">
               {groups.needsYou.length ? (
-                <ReportGroup title="Needs you" reports={groups.needsYou} campaign={bundle.campaign} selectedId={selectedId} onSelect={showReport} />
+                <ReportGroup title="Needs you" reports={groups.needsYou} live={live} selectedId={selectedId} onSelect={showReport} />
               ) : null}
               <ReportGroup
                 title="Being checked"
                 empty="Nothing is being checked right now."
                 reports={groups.inProgress}
-                campaign={bundle.campaign}
+                live={live}
                 selectedId={selectedId}
                 onSelect={showReport}
               />
@@ -202,7 +233,7 @@ export function CampaignView({
                 title="Done"
                 empty="No finished reports yet."
                 reports={groups.settled}
-                campaign={bundle.campaign}
+                live={live}
                 selectedId={selectedId}
                 onSelect={showReport}
               />
@@ -213,7 +244,7 @@ export function CampaignView({
                   report={selected}
                   net={proofNet ?? net}
                   apiBase={apiBase}
-                  paidUsdc={reportPaidUsdc(campaign, selected)}
+                  live={live}
                   verdictsTopicId={agent?.verdictsTopicId}
                   duplicateTitle={reports.find((r) => r.id === selected.duplicateOf)?.title}
                   onShowReport={showReport}
@@ -300,14 +331,14 @@ function ReportGroup({
   title,
   empty,
   reports,
-  campaign,
+  live,
   selectedId,
   onSelect,
 }: {
   title: string;
   empty?: string;
-  reports: Report[];
-  campaign: CampaignBundle["campaign"];
+  reports: ReadReport[];
+  live: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
@@ -316,8 +347,9 @@ function ReportGroup({
       {reports.length ? (
         <ul>
           {reports.map((r) => {
-            const paid = reportPaidUsdc(campaign, r);
+            const paid = r.paidUsdc;
             const on = r.id === selectedId;
+            const tag = reportLabel(r, live);
             return (
               <li key={r.id} className="border-b border-line last:border-b-0">
                 <button
@@ -330,13 +362,13 @@ function ReportGroup({
                   )}
                 >
                   <span className="font-medium">{r.title}</span>
-                  <span className={cx("font-mono text-[13px]", paid ? "text-ok" : r.verdict === "NOT_REPRODUCED" ? "text-no" : "text-mute")}>
-                    {paid ? `+${paid.toFixed(2)} USDC` : r.verdict === "NOT_REPRODUCED" ? "bond -0.10" : ""}
+                  <span className={cx("font-mono text-[13px]", paid ? "text-ok" : bondTaken(r) ? "text-no" : "text-mute")}>
+                    {paid ? `+${usdcText(paid)}` : bondTaken(r) ? "bond -0.10" : ""}
                   </span>
                   <span className="col-span-2">
-                    <VerdictTag verdict={r.verdict} severity={r.verdict === "REPRODUCED" ? r.severity : undefined} />
+                    <VerdictTag verdict={r.verdict} severity={r.verdict === "REPRODUCED" ? r.severity : undefined} label={tag.label} tone={tag.tone} />
                   </span>
-                  <span className="col-span-2 text-[13px] text-mute">{plainOutcome({ ...r, paidUsdc: paid })}</span>
+                  <span className="col-span-2 text-[13px] text-mute">{plainOutcome(r, live)}</span>
                 </button>
               </li>
             );
