@@ -60,7 +60,16 @@ save();
 if (!state.l1Txid) {
   if (BigInt(l1.confirmed) < amount + 2_000n) throw new Error(`need ${amount + 2_000n} confirmed sats in ${w.address}, have ${l1.confirmed} (wait for the faucet payment to confirm)`);
   console.log('\n1. syncing the wallet (scantxoutset, ~20 s) and sending the vault deposit...');
-  await w.btcWallet.sync();
+  // Tachi's shared Bitcoin node runs one UTXO scan at a time; another user's scan makes ours fail with
+  // "Scan already in progress". Nothing has been sent at this point, so wait and try again.
+  for (let attempt = 1; ; attempt++) {
+    try { await w.btcWallet.sync(); break; }
+    catch (e) {
+      if (attempt >= 20 || !/Scan already in progress/i.test(e.message)) throw e;
+      console.log(`   the node is busy with someone else's scan, retrying in 15 s (${attempt}/20)...`);
+      await new Promise((r) => setTimeout(r, 15_000));
+    }
+  }
   const dep = await depositToVault({ vault, userWallet: w.btcWallet, rpc: w.rpc, amountSats: amount, feeRateSatVb: FEE_RATE, skipSync: true });
   state.l1Txid = dep.txid;
   state.l1FeeSats = String(dep.feeSats);
