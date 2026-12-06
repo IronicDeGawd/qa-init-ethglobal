@@ -83,4 +83,17 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - Web app and try-it shop rebuilt against the new API addresses. Headless run of 7 pages at desktop and phone width: all 200, no page errors, API calls go to the new domain.
 - Tester flow re-run with the shop calling the API through Cloudflare: session, three event batches, report and session end all accepted; the agent answered **DUPLICATE** (same bug as the first run's paid report), verdicts topic #42.
 - Page titles no longer repeat the site name.
+
+## Sunday 2026-12-06: README, public repo, audit and fixes, new look (11:20–14:12)
+- README with the economic model and known limits, planning files under `docs/planning/`; the repo is public.
+- Full audit in three parts (web app, tester flow and API, money). Worst finding: the agent wrote a verdict to the database after publishing it, so a publish failure after a payout reopened the report and a developer could pay it again.
+- Backend fixes (PR #17): the outcome is stored before publishing and a publish failure is only recorded; reports carry what was really paid and charged; reviews are refused for reports the agent never checked and for inactive campaigns; tester input is bounded; no report and no fee on an empty session; the duplicate check fences tester text; jobs a crash left running are closed and never re-run; paid model calls with no answer are still booked. New endpoints: a tester's reports, a developer's campaigns.
+- Phase 2 end-to-end on the server, testnet, on the new backend: **18/18**, including a new check that a report carries the paid amount and the fee. Both networks run the new code.
+- Web fixes (PR #20): a capped payout shows the real amount, unchecked reports no longer ask for a decision, fee wording is true, local test runs are grouped apart, stuck reports say so. New: only my campaigns, a tester's own reports, bond staking from `/test`.
+- New look (PRs #19, #21): the web app and the tester package's UI moved to a light theme with hairline cells, square corners and monospace labels. Public site checked headless: 13 pages at two widths, all 200, no page errors, no sideways scroll.
+- Tester flow re-run on the rebuilt try-it shop with a fresh tester: sign-in, recording, report and session end accepted; verdict **DUPLICATE**, as expected.
+- Not verified: the publish-failure and crash-recovery paths live (unit tests only), bond staking and campaign funding with a real wallet, any mainnet payment by the agent.
+- Open from the audit, listed in the README: campaign registration does not prove the caller controls the funding account; the demo's bot check uses Cloudflare's test keys.
+
+## Saturday 2026-12-05, late
 - 18:36 check: HIP-1215 auto-refund ran on mainnet. Campaign #1 Ended, 1.25 USDC returned to the developer, float cost ~0.10 HBAR. Full mainnet lifecycle (fund → verify → pay/slash → HCS → refund) proven.
