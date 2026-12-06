@@ -146,7 +146,7 @@ function TachiTester({ network, saved, profile, onSaved }: { network: Net; saved
   }
 
   return (
-    <section aria-labelledby="tachi-h" className="flex flex-col gap-3 border-t border-line px-4 py-4 text-sm">
+    <section id="tachi" aria-labelledby="tachi-h" className="scroll-mt-20 flex flex-col gap-3 border-t border-line px-4 py-4 text-sm">
       <h3 id="tachi-h" className={`${MONO_LABEL} text-text`}>
         Bitcoin · Tachi Signet
       </h3>
