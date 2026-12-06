@@ -88,6 +88,8 @@ async function replay(browser, appUrl, steps, testAccount) {
 }
 
 /**
+ * calls: every Claude call's result is pushed here as soon as it returns, so the worker can book paid calls
+ * (with their tx ids) even when verification fails part-way.
  * @returns {{verdict, severity?, reason, evidence, llmCostUsd}}
  */
 // Judge with the agent's final screenshot attached, so visual bugs (colours, layout, missing elements) count as evidence.
@@ -97,7 +99,7 @@ function askWithScreenshot(tier, system, text, maxTokens, screenshot) {
     [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: screenshot } }, { type: 'text', text }], maxTokens);
 }
 
-export async function verifyReport({ browser, appUrl, events, consoleErrors = [], failedRequests = [], report, testAccount = null }) {
+export async function verifyReport({ browser, appUrl, events, consoleErrors = [], failedRequests = [], report, testAccount = null, calls = [] }) {
   await assertPublicUrl(appUrl); // before any model spend: a campaign must not point the agent at the server's own network
   const timeline = compactSession(events, appUrl);
   if (!timeline.length) {
@@ -120,6 +122,7 @@ export async function verifyReport({ browser, appUrl, events, consoleErrors = []
     + `Recorded actions in order:\n${fence('tester_actions', timeline.slice(0, 120).map((t, i) => `${i + 1}. ${t}`).join('\n'))}\n\n`
     + 'Return {"steps":[{"action":"goto"|"click"|"fill"|"select"|"press","selector":"...","url":"/path","value":"..."}],"expect":"what the agent should observe if the bug is real"}',
     2000);
+  calls.push(plan);
   const { steps = [], expect = '' } = json(plan.text);
 
   // 2. Replay in the agent's own browser on the normal URL
@@ -144,6 +147,7 @@ export async function verifyReport({ browser, appUrl, events, consoleErrors = []
     + `Final URL: ${seen.finalUrl}\nVisible page text after replay:\n${fence('page_text', seen.visible)}\n\n`
     + 'Return {"verdict":"REPRODUCED"|"NOT_REPRODUCED"|"INCONCLUSIVE","severity":"low"|"medium"|"high"|null,"reason":"one short sentence"}',
     800, screenshot);
+  calls.push(judge);
   const v = json(judge.text);
   const verdict = ['REPRODUCED', 'NOT_REPRODUCED', 'INCONCLUSIVE'].includes(v.verdict) ? v.verdict : 'INCONCLUSIVE';
   const severity = verdict === 'REPRODUCED' ? (['low', 'medium', 'high'].includes(v.severity) ? v.severity : 'low') : undefined;
@@ -157,18 +161,19 @@ export async function verifyReport({ browser, appUrl, events, consoleErrors = []
 }
 
 /** Is this verified bug the same as one already paid in the campaign? */
-export async function findDuplicate(report, expect, priors) {
+export async function findDuplicate(report, expect, priors, calls = []) {
   if (!priors.length) return { duplicateOf: null, costUsd: 0 };
   const r = await ask('fast',
     'You decide whether a newly verified bug is the same underlying bug as one already paid for in this campaign. Same bug = same root cause and same symptom, even if worded differently or reached by slightly different steps. Reply with JSON only.',
     `New bug:\nTitle: ${report.title}\nActual: ${report.actual}\nObserved: ${expect}\n\nAlready paid:\n${priors.map((p) => `[${p.id}] ${p.title} — ${p.actual} — ${p.reason ?? ''}`).join('\n')}\n\nReturn {"duplicateOf":"<id>"|null,"reason":"one short sentence"}`,
     300);
+  calls.push(r);
   const v = json(r.text);
   return { duplicateOf: priors.some((p) => p.id === v.duplicateOf) ? v.duplicateOf : null, reason: v.reason, costUsd: r.costUsd };
 }
 
 /** Paid-session check: did the tester genuinely explore the app (not idle, not click-spam)? */
-export async function reviewSession(events, appUrl) {
+export async function reviewSession(events, appUrl, calls = []) {
   const timeline = compactSession(events, appUrl);
   const ts = events.map((e) => e.timestamp).filter(Boolean);
   const seconds = ts.length ? (Math.max(...ts) - Math.min(...ts)) / 1000 : 0;
@@ -180,6 +185,7 @@ export async function reviewSession(events, appUrl) {
     'You review a tester session on a web app for a small participation payout. Accept if it looks like genuine exploration (varied pages, forms, flows). Reject if it is idle, repetitive click-spam, or scripted noise. Reply with JSON only.',
     `App: ${appUrl}\nDuration: ${Math.round(seconds)}s\nActions:\n${timeline.slice(0, 80).map((t, i) => `${i + 1}. ${t}`).join('\n')}\n\nReturn {"accepted":true|false,"reason":"one short sentence"}`,
     300);
+  calls.push(r);
   const v = json(r.text);
   return { accepted: v.accepted === true, reason: String(v.reason || ''), costUsd: r.costUsd, stats: { actions: timeline.length, distinct, seconds } };
 }

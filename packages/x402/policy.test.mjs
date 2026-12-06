@@ -43,6 +43,12 @@ test('refuses to pay itself or to let itself be the fee payer', () => {
   assert.match(why([usdc({ extra: { feePayer: rules.payer } })], { ...rules, feePayers: [rules.payer] }), /agent itself/);
 });
 
+test('refuses a payee outside the pinned list, and pins nothing by default', () => {
+  assert.match(why([usdc()], { ...rules, payTo: ['0.0.123'] }), /not an expected payee/);
+  assert.equal(pickRequirement([usdc()], { ...rules, payTo: ['0.0.123', '0.0.10976418'] }).ok, true);
+  assert.equal(pickRequirement([usdc()], rules).ok, true);
+});
+
 test('refuses other schemes and the contract-executor transfer method', () => {
   assert.match(why([usdc({ scheme: 'upto' })]), /scheme upto/);
   assert.match(why([usdc({ extra: { feePayer: '0.0.10571514', assetTransferMethod: 'transferExecutor' } })]), /transferExecutor/);

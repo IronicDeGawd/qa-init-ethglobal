@@ -1,0 +1,29 @@
+[Unit]
+Description=qa-init LLM treasury (x402-paid Claude gateway, mainnet)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__REPO__/apps/treasury
+ExecStart=/usr/bin/node src/server.mjs
+Restart=always
+RestartSec=3
+Environment=NODE_ENV=production
+Environment=HEDERA_NETWORK=mainnet
+Environment=DATABASE_URL=postgres://qa:qa@127.0.0.1:5432/qa_init_mainnet
+# Loopback only: the mainnet agent on this machine is the only client. Never put it behind the public proxy.
+Environment=TREASURY_HOST=127.0.0.1
+Environment=TREASURY_PORT=18796
+# The repo-root .env holds the testnet treasury settings. The lines below override them (dotenv never replaces a
+# variable that is already set, even to empty), so testnet account ids can never be trusted on mainnet.
+# Off and serving nobody until the owner fills in the mainnet values and sets TREASURY_ENABLED=1:
+Environment=TREASURY_ENABLED=0
+Environment=TREASURY_ALLOWED_PAYERS=
+Environment=LLM_TREASURY_USDC_TOKEN=0.0.456858
+# Environment=LLM_TREASURY_ACCOUNT_ID=0.0.<mainnet treasury account>
+# Environment=TREASURY_ALLOWED_PAYERS=<HEDERA_MAINNET_OPERATOR_ID>
+# Environment=TREASURY_ENABLED=1
+
+[Install]
+WantedBy=multi-user.target
