@@ -61,7 +61,7 @@ export function RegisterForm({ network, onSaved }: { network: Net; onSaved: Save
         the escrow pays and bonds by that address. No wallet signature is asked for here.
       </p>
       {error ? (
-        <p role="alert" className="rounded-lg border border-[#4a2c2e] bg-[#241a1c] px-3 py-2 font-mono text-[13px] text-no">
+        <p role="alert" className="rounded-lg border border-no/30 bg-no/5 px-3 py-2 font-mono text-[13px] text-no">
           {error}
         </p>
       ) : null}
@@ -114,7 +114,7 @@ export function ExistingTesterForm({ network, onSaved }: { network: Net; onSaved
 /** The tester key, shown once with a copy button and a plain warning. */
 export function KeyOnce({ id, testerKey, onDone }: { id: string; testerKey: string; onDone: () => void }) {
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-[#4b4f8a] bg-[#1c1d33] px-4 py-4" role="region" aria-label="Your tester key">
+    <div className="flex flex-col gap-3 rounded-xl border border-violet/30 bg-violet/5 px-4 py-4" role="region" aria-label="Your tester key">
       <p className="text-sm">
         <b className="font-medium">Save this key now.</b>{" "}
         <span className="text-mute">

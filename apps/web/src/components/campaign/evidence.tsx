@@ -183,7 +183,7 @@ function ErrorList({ label, items }: { label: string; items: string[] }) {
     <div className="flex flex-col gap-1">
       <span className="text-xs text-dim">{label}</span>
       {items.length ? (
-        <ul className={cx("flex flex-col gap-1 rounded-lg border border-[#4a2c2e] bg-[#241a1c] px-3 py-2 font-mono text-[13px] text-no")}>
+        <ul className={cx("flex flex-col gap-1 rounded-lg border border-no/30 bg-no/5 px-3 py-2 font-mono text-[13px] text-no")}>
           {items.map((e, i) => (
             <li key={i} className="break-words">
               {e}

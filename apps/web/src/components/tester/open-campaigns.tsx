@@ -66,7 +66,7 @@ export function OpenCampaigns({ network }: { network: Net }) {
                     href={testerRouteUrl(c.appUrl)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-10 items-center justify-center rounded-lg bg-violet px-3.5 text-sm font-medium text-[#111118]"
+                    className="inline-flex min-h-10 items-center justify-center gap-3 bg-ink px-3.5 font-mono text-[12px] font-medium tracking-[0.08em] text-white uppercase before:block before:size-1.5 before:bg-current hover:bg-violet"
                   >
                     Start session<span className="sr-only"> on {app.name} (opens in a new tab)</span>
                   </a>

@@ -45,7 +45,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         className={cx(
           // Below md the menu opens as a panel under the top bar; from md up it is the sticky sidebar.
           "fixed inset-x-0 top-14 bottom-0 z-30 flex-col overflow-y-auto border-line bg-bg",
-          "md:sticky md:top-0 md:bottom-auto md:z-auto md:flex md:h-screen md:border-r",
+          // The dividing line sits on the content column (below), which runs the full page height; a border here
+          // would stop where the sticky sidebar ends.
+          "md:sticky md:top-0 md:bottom-auto md:z-auto md:flex md:h-screen",
           "group-has-[[data-full-width]]/shell:hidden",
           open ? "flex" : "hidden",
         )}
@@ -62,7 +64,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           Verdicts and money moves are public on Hedera. Bug reports stay with the campaign&apos;s developer.
         </p>
       </aside>
-      <div className="flex min-w-0 flex-col group-has-[[data-full-width]]/shell:block">
+      <div className="flex min-w-0 flex-col border-line md:border-l group-has-[[data-full-width]]/shell:block group-has-[[data-full-width]]/shell:border-l-0">
         <header className="flex h-14 items-center gap-3 border-b border-line px-4 group-has-[[data-full-width]]/shell:hidden md:px-7">
           <button
             type="button"
