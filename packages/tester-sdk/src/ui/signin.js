@@ -1,6 +1,6 @@
 // The /tester page: tester ID, tester key, Cloudflare Turnstile, a BotD check and the consent note,
 // then POST /api/tester-sessions. Nothing is recorded on this page.
-import { h, getHost } from './dom.js';
+import { h, getHost, strip } from './dom.js';
 import { startSession } from '../api.js';
 import { messageFor } from '../core/errors.js';
 import { newSession, saveSession } from '../core/session.js';
@@ -54,20 +54,23 @@ export function mountSignIn(cfg, storage) {
   host.append(slotted);
   const turn = h('div', { class: 'turn' }, h('slot', { name: 'turnstile' }), turnStatus);
 
+  const bond = h('span', { class: 'warn' }, 'The bond is a 0.50 USDC deposit; a report the agent cannot reproduce costs 0.10 USDC of it.');
   const register = cfg.testerHomeUrl
-    ? h('span', { class: 'hint' }, 'No tester ID yet? ', h('a', { class: 'link', href: cfg.testerHomeUrl, target: '_blank', rel: 'noopener' }, 'Get one and stake the bond'),
-      '. The bond is a 0.50 USDC deposit; a report the agent cannot reproduce costs 0.10 USDC of it.')
-    : h('span', { class: 'hint' }, 'No tester ID yet? Register on the qa-init tester page and stake the bond first. The bond is a 0.50 USDC deposit; a report the agent cannot reproduce costs 0.10 USDC of it.');
+    ? h('p', { class: 'hint' }, 'No tester ID yet? ', h('a', { class: 'link', href: cfg.testerHomeUrl, target: '_blank', rel: 'noopener' }, 'Get one and stake the bond'),
+      '. ', bond)
+    : h('p', { class: 'hint' }, 'No tester ID yet? Register on the qa-init tester page and stake the bond first. ', bond);
 
   const form = h('form', { class: 'surf', 'aria-labelledby': 'qa-signin-title', novalidate: true },
-    h('h2', { id: 'qa-signin-title' }, 'Start a tester session'),
-    h('p', {}, 'Only this session is recorded: your clicks, typing and errors on this site. Passwords are hidden, and normal visitors are never recorded.'),
-    h('label', { for: 'qa-tester-id' }, 'Tester ID', id),
-    h('label', { for: 'qa-tester-key' }, 'Tester key', key),
-    turn,
-    err,
-    submit,
-    register,
+    strip('Tester session', 'Sign in'),
+    h('div', { class: 'body' },
+      h('h2', { id: 'qa-signin-title' }, 'Start a tester session'),
+      h('p', {}, 'Only this session is recorded: your clicks, typing and errors on this site. Passwords are hidden, and normal visitors are never recorded.'),
+      h('label', { for: 'qa-tester-id' }, 'Tester ID', id),
+      h('label', { for: 'qa-tester-key' }, 'Tester key', key),
+      turn,
+      err,
+      submit),
+    h('div', { class: 'foot' }, register),
   );
   const page = h('div', { class: 'page' }, form);
   root.append(page);
@@ -119,9 +122,11 @@ export function mountActiveNotice(cfg) {
   const { root } = getHost();
   const page = h('div', { class: 'page' },
     h('div', { class: 'surf', role: 'region', 'aria-labelledby': 'qa-active-title' },
-      h('h2', { id: 'qa-active-title' }, 'Your tester session is running'),
-      h('p', {}, 'Recording pauses on this page. Go back to the app to keep testing, or end the session from the bar at the bottom.'),
-      h('a', { class: 'btn', href: cfg.returnTo }, 'Back to the app')));
+      strip('Tester session', 'Running'),
+      h('div', { class: 'body' },
+        h('h2', { id: 'qa-active-title' }, 'Your tester session is running'),
+        h('p', {}, 'Recording pauses on this page. Go back to the app to keep testing, or end the session from the bar at the bottom.'),
+        h('a', { class: 'btn', href: cfg.returnTo }, 'Back to the app'))));
   root.append(page);
   return () => page.remove();
 }
