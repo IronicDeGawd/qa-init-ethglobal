@@ -13,6 +13,7 @@ import {
   hashscanTxUrl,
   isEvmAddress,
   isHederaAccountId,
+  isLocalUrl,
   kindRows,
   margin,
   microToUsdc,
@@ -122,6 +123,15 @@ test("hashscanTxUrl turns a Hedera transaction id into HashScan's form", () => {
     hashscanTxUrl("mainnet", "0.0.10978013@1796474031.394861201"),
     "https://hashscan.io/mainnet/transaction/0.0.10978013-1796474031-394861201",
   );
+});
+
+test("isLocalUrl spots addresses only the test machine can open", () => {
+  for (const u of ["http://127.0.0.1:4173", "http://localhost:3000", "http://app.localhost", "http://10.0.0.5", "http://192.168.1.20:8080", "http://172.16.0.1", "http://[::1]:3000", "http://printer.local", "http://169.254.169.254", "not a url"]) {
+    assert.equal(isLocalUrl(u), true, u);
+  }
+  for (const u of ["https://try.35-154-253-246.sslip.io", "https://shop.example.com", "http://8.8.8.8", "https://172.32.0.1"]) {
+    assert.equal(isLocalUrl(u), false, u);
+  }
 });
 
 test("openCampaigns keeps funded, running campaigns with budget that a browser can reach", () => {

@@ -188,6 +188,11 @@ test("listSentence counts running and ended campaigns and waiting reports", () =
   assert.equal(listSentence([], 0, NOW_LIVE, "mainnet"), "There are no campaigns on mainnet yet.");
   assert.equal(listSentence([campaign, ended, ended], 1, NOW_LIVE, "testnet"), "1 campaign is running on testnet, 2 ended. 1 report is waiting for a developer's decision.");
   assert.equal(listSentence([ended], 0, NOW_LIVE, "testnet"), "No campaign is running on testnet right now; 1 campaign has ended.");
+  assert.equal(listSentence([], 0, NOW_LIVE, "mainnet", 1), "There are no campaigns on mainnet yet. 1 test run is listed separately at the bottom.");
+  assert.equal(
+    listSentence([campaign], 0, NOW_LIVE, "testnet", 15),
+    "1 campaign is running on testnet. 15 test runs are listed separately at the bottom.",
+  );
   assert.equal(appHost("https://shop.example.com/"), "shop.example.com");
   assert.equal(appHost("not a url"), "not a url");
 });

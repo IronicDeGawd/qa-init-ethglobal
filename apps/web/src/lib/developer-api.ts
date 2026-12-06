@@ -284,15 +284,17 @@ export function sortCampaigns<T extends Pick<Campaign, "status" | "endsAt">>(lis
 }
 
 /** The one sentence at the top of the campaigns list. */
-export function listSentence(list: readonly Pick<Campaign, "status" | "endsAt">[], needsYou: number, now: number, net: Net): string {
-  if (list.length === 0) return `There are no campaigns on ${net} yet.`;
+export function listSentence(list: readonly Pick<Campaign, "status" | "endsAt">[], needsYou: number, now: number, net: Net, testRuns = 0): string {
+  const runs = testRuns ? ` ${plural(testRuns, "test run")} ${testRuns === 1 ? "is" : "are"} listed separately at the bottom.` : "";
+  if (list.length === 0) return `There are no campaigns on ${net} yet.${runs}`;
   const live = list.filter((c) => isLive(c, now)).length;
   const ended = list.length - live;
   const head =
     live === 0
       ? `No campaign is running on ${net} right now; ${plural(ended, "campaign")} ${ended === 1 ? "has" : "have"} ended.`
       : `${plural(live, "campaign")} ${live === 1 ? "is" : "are"} running on ${net}${ended ? `, ${ended} ended` : ""}.`;
-  return needsYou ? `${head} ${plural(needsYou, "report")} ${needsYou === 1 ? "is" : "are"} waiting for a developer's decision.` : head;
+  const waiting = needsYou ? ` ${plural(needsYou, "report")} ${needsYou === 1 ? "is" : "are"} waiting for a developer's decision.` : "";
+  return `${head}${waiting}${runs}`;
 }
 
 // ---------------------------------------------------------------- new campaign: form

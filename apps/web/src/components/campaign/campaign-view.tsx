@@ -20,6 +20,7 @@ import {
   type ReadReport,
 } from "@/lib/developer-api";
 import { withNet, type Net } from "@/lib/network";
+import { isLocalUrl } from "@/lib/public-api";
 import { bondTaken, groupReports, plainOutcome, reportLabel, splitBudget, usdcText, type Tone } from "@/lib/reports";
 import { BudgetSplit } from "./budget-split";
 import { Evidence } from "./evidence";
@@ -92,6 +93,8 @@ export function CampaignView({
     }
   };
 
+  // A local address (127.0.0.1, localhost, a private network) would open the visitor's own machine: never link it.
+  const localApp = isLocalUrl(campaign.appUrl);
   const split = splitBudget(campaign.budgetUsdc, campaign.spentUsdc, paidToTesters(campaign, reports, sessions));
   const feeNote = `Fees: the agent charges ${fees.reportFeeUsdc.toFixed(2)} USDC for each report it checks, plus ${Math.round(
     fees.payoutFeeRate * 100,
@@ -125,12 +128,19 @@ export function CampaignView({
           {statusSentence(campaign, reports, now ?? Number.NEGATIVE_INFINITY)}
         </h1>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-mute">
-          <span>
-            Testing{" "}
-            <a href={campaign.appUrl} target="_blank" rel="noreferrer" className="text-violet underline-offset-2 hover:underline">
-              {campaign.appUrl}
-            </a>
-          </span>
+          {localApp ? (
+            <span>
+              Testing <span className="font-mono text-text">{campaign.appUrl}</span>, a local test address that only opened on the machine that
+              ran this test
+            </span>
+          ) : (
+            <span>
+              Testing{" "}
+              <a href={campaign.appUrl} target="_blank" rel="noreferrer" className="text-violet underline-offset-2 hover:underline">
+                {campaign.appUrl}
+              </a>
+            </span>
+          )}
           <span className="font-mono">escrow campaign #{campaign.chainCampaignId}</span>
           <span className="font-mono">{net}</span>
           <button
@@ -187,9 +197,13 @@ export function CampaignView({
         {reports.length === 0 ? (
           <Empty>
             No bug reports yet. Testers reach your app through{" "}
-            <a className="font-mono text-violet" href={`${campaign.appUrl.replace(/\/$/, "")}/tester`} target="_blank" rel="noreferrer">
-              {hostOf(campaign.appUrl)}/tester
-            </a>
+            {localApp ? (
+              <span className="font-mono text-text">{hostOf(campaign.appUrl)}/tester</span>
+            ) : (
+              <a className="font-mono text-violet" href={`${campaign.appUrl.replace(/\/$/, "")}/tester`} target="_blank" rel="noreferrer">
+                {hostOf(campaign.appUrl)}/tester
+              </a>
+            )}
             . A report shows up here within seconds and the agent checks it in about a minute.
           </Empty>
         ) : (

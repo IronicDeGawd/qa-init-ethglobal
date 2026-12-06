@@ -6,6 +6,7 @@ import { Loading, PageFrame, Problem } from "@/components/campaign/page-states";
 import { EndsAt } from "@/components/campaign/time";
 import { apiGet, appHost, isLive, listSentence, sortCampaigns, type Campaign, type Report } from "@/lib/developer-api";
 import { parseNet, withNet, type Net } from "@/lib/network";
+import { isLocalUrl } from "@/lib/public-api";
 import { groupReports } from "@/lib/reports";
 
 export const metadata: Metadata = { title: "Campaigns" };
@@ -41,13 +42,19 @@ async function CampaignList({ searchParams }: Pick<PageProps<"/campaigns">, "sea
       return { ...c, waiting: reports ? groupReports(reports, isLive(c, now)).needsYou.length : null };
     }),
   );
-  const sorted = sortCampaigns(rows, now);
-  const waiting = rows.reduce((t, r) => t + (r.waiting ?? 0), 0);
+  // Campaigns on a local address (http://127.0.0.1, localhost, private networks) are the team's automated test runs:
+  // nobody else can open those apps, so they sit in a collapsed group at the bottom and are left out of the counts.
+  const sortedAll = sortCampaigns(rows, now);
+  const sorted = sortedAll.filter((c) => !isLocalUrl(c.appUrl));
+  const testRuns = sortedAll.filter((c) => isLocalUrl(c.appUrl));
+  const waiting = sorted.reduce((t, r) => t + (r.waiting ?? 0), 0);
 
   return (
     <PageFrame>
       <header className="flex flex-col gap-3">
-        <h1 className="max-w-3xl text-2xl font-medium leading-snug tracking-tight text-balance">{listSentence(rows, waiting, now, net)}</h1>
+        <h1 className="max-w-3xl text-2xl font-medium leading-snug tracking-tight text-balance">
+          {listSentence(sorted, waiting, now, net, testRuns.length)}
+        </h1>
         <p className="max-w-3xl text-sm text-mute">
           A campaign is a budget you put aside so that testers try your app and get paid for real bugs. This list shows every campaign on {net}:
           anyone can see that a campaign exists and how its budget is used, but only the developer who created it can decide on its reports.
@@ -69,6 +76,23 @@ async function CampaignList({ searchParams }: Pick<PageProps<"/campaigns">, "sea
           ))}
         </ul>
       )}
+
+      {testRuns.length ? (
+        <details className="rounded-xl border border-line bg-panel">
+          <summary className="flex min-h-12 cursor-pointer items-center gap-2 px-4 text-sm font-medium sm:px-5">
+            Test runs <span className="font-mono text-sm font-normal text-dim">{testRuns.length}</span>
+          </summary>
+          <p className="border-t border-line px-4 py-3 text-sm text-mute sm:px-5">
+            Campaigns whose app address only opens on the machine that ran them, such as http://127.0.0.1. They are the team&apos;s
+            automated end-to-end runs, kept here because their money moved on {net} for real.
+          </p>
+          <ul className="border-t border-line">
+            {testRuns.map((c) => (
+              <CampaignRow key={c.id} c={c} net={net} live={isLive(c, now)} />
+            ))}
+          </ul>
+        </details>
+      ) : null}
     </PageFrame>
   );
 }
