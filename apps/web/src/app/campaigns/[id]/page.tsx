@@ -18,7 +18,10 @@ export default function CampaignPage({ params, searchParams }: PageProps<"/campa
 
 async function Campaign({ params, searchParams }: Pick<PageProps<"/campaigns/[id]">, "params" | "searchParams">) {
   const { id } = await params;
-  const net = parseNet((await searchParams).net);
+  const query = await searchParams;
+  const net = parseNet(query.net);
+  // ?report=r_… (from a tester's list on /test) opens that report's evidence.
+  const reportId = typeof query.report === "string" ? query.report : undefined;
 
   let bundle: CampaignBundle | null;
   try {
@@ -34,5 +37,5 @@ async function Campaign({ params, searchParams }: Pick<PageProps<"/campaigns/[id
   // The not-found UI (./not-found.tsx) explains it. With Cache Components the shell has already started a 200 response,
   // so Next keeps that status and marks the page noindex (docs: file-conventions/loading.md, "Status codes").
   if (!bundle) notFound();
-  return <CampaignView bundle={bundle} net={net} apiBase={apiBase(net)} renderedAt={Date.now()} />;
+  return <CampaignView bundle={bundle} net={net} apiBase={apiBase(net)} renderedAt={Date.now()} initialReportId={reportId} />;
 }

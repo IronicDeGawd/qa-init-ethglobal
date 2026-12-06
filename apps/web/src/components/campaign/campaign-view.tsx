@@ -43,7 +43,10 @@ export function CampaignView({
   proofNet,
   endsInMinutes,
   renderedAt,
+  initialReportId,
 }: {
+  /** A report to open first, from ?report= (the tester's list on /test links here). */
+  initialReportId?: string;
   /** When the server fetched the data; used for the first render before the browser clock takes over. */
   renderedAt?: number;
   bundle: CampaignBundle;
@@ -70,12 +73,18 @@ export function CampaignView({
   const reports = bundle.reports.map((r) => readReport(campaign, r, fees, { live, now: sample ? null : now, sessions }));
   const groups = groupReports(reports, live);
   const [devKey, saveDevKey] = useDevKey(campaign.id);
+  const linked = initialReportId && reports.some((r) => r.id === initialReportId) ? initialReportId : null;
   const [selectedId, setSelectedId] = useState<string | null>(
-    () => (groups.needsYou[0] ?? groups.inProgress[0] ?? groups.settled[0])?.id ?? null,
+    () => linked ?? (groups.needsYou[0] ?? groups.inProgress[0] ?? groups.settled[0])?.id ?? null,
   );
   const [howOpen, setHowOpen] = useState(false);
   const evidenceRef = useRef<HTMLDivElement>(null);
   const selected = reports.find((r) => r.id === selectedId) ?? null;
+
+  // Opened from a link to one report: bring its evidence into view once.
+  useEffect(() => {
+    if (linked) evidenceRef.current?.scrollIntoView({ block: "start" });
+  }, [linked]);
 
   // While the agent is still working, refetch now and then so verdicts appear without a manual reload.
   const working = !sample && groups.inProgress.length > 0;
