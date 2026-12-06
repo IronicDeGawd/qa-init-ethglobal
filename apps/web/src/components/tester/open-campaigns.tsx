@@ -52,9 +52,9 @@ export function OpenCampaigns({ network, saved }: { network: Net; saved?: SavedT
               <div role="row" key={c.id} className={`grid grid-cols-1 gap-1.5 border-b border-line px-4 py-3 text-sm last:border-b-0 md:items-center md:gap-4 ${COLS}`}>
                 <span role="cell" className="flex min-w-0 flex-col">
                   <span>{app.name}</span>
+                  <span className="truncate font-mono text-[13px] text-mute">{app.host}</span>
                   {showRailTag(network, c) ? <RailTag rail={railOf(c)} /> : null}
                   {tachiHint && railOf(c) === "tachi" ? <span className="text-[13px] text-wait">{tachiHint}</span> : null}
-                  <span className="truncate font-mono text-[13px] text-mute">{app.host}</span>
                 </span>
                 <span role="cell" className="font-mono">
                   <span className="text-mute md:hidden">Per session </span>
