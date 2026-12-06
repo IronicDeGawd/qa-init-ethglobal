@@ -3,11 +3,12 @@
 // The network itself (type, API hosts, mirror node, HashScan) lives in ./network.ts.
 import { apiBase, hashscanUrl, mirrorApi, type Net } from "./network.ts";
 import { isPrivateAddress } from "./developer-api.ts";
+import type { Rail, RailInfo } from "./rail.ts";
 
 // ---------------------------------------------------------------- shapes (as the live API returns them)
 
 export type LedgerKind = "FEE" | "PAYOUT" | "SLASH" | "REFUND" | "LLM_COST" | "GAS_COST" | "COMPUTE_COST" | "INPUT_COST";
-export type LedgerEntry = { at: string; kind: LedgerKind; amountUsd: number; txId?: string; hcsSeq?: number; note?: string };
+export type LedgerEntry = { at: string; kind: LedgerKind; amountUsd: number; txId?: string; hcsSeq?: number; note?: string; rail?: Rail };
 export type AgentPnl = {
   revenueUsd: number;
   costsUsd: number;
@@ -26,6 +27,8 @@ export type AgentInfo = {
   uaid?: string;
   links?: Record<string, string>;
   fees: { payoutFeeRate: number; reportFeeUsdc: number; bondUsdc: number; slashUsdc: number };
+  /** Settlement rails this network offers. Missing means Hedera only. */
+  rails?: RailInfo[];
 };
 export type Campaign = {
   id: string;
@@ -36,8 +39,18 @@ export type Campaign = {
   payouts: { session: number; bug: { low: number; medium: number; high: number } };
   endsAt: string;
   chainCampaignId: number;
+  rail?: Rail;
 };
-export type TesterProfile = { id: string; hederaAccountId: string; github?: string | null; bondUsdc: number; earnedUsdc: number };
+export type TesterProfile = {
+  id: string;
+  hederaAccountId: string;
+  github?: string | null;
+  bondUsdc: number;
+  earnedUsdc: number;
+  /** The tester's Tachi EVM address, when the network has the Tachi rail and they saved one. */
+  tachiAddress?: string | null;
+  tachiBonded?: boolean;
+};
 
 // ---------------------------------------------------------------- fetching
 
@@ -74,6 +87,12 @@ export const registerTester = (n: Net, hederaAccountId: string, evmAddress: stri
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ hederaAccountId, evmAddress }),
+  });
+export const saveTachiAddress = (n: Net, id: string, testerKey: string, tachiAddress: string) =>
+  api<TesterProfile>(n, `/api/testers/${encodeURIComponent(id)}/tachi-address`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ testerKey, tachiAddress: tachiAddress.trim() }),
   });
 
 /** The EVM address the escrow sees for a Hedera account, from the public mirror node. */
