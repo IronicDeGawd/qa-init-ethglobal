@@ -42,43 +42,43 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - First real campaign: **9/9**. Real bug paid 1.5 USDC, fake report slashed, both verdicts on HCS. Treasury +$0.35, agent costs $0.05, profit $0.30. Log: `docs/progress/runs/mainnet-campaign_2026-12-05_1801.json`.
 - **Phase 2 exit check passed.**
 
-## Sunday 2026-12-06: the agent pays for its own inputs (09:00–10:20)
+## Sunday 2026-12-06: the agent pays for its own inputs (09:00–10:15)
 - x402 buyer for Hedera (`packages/x402`): the agent signs a payment only when the seller's terms pass its own rules (network, trusted facilitator, allowed asset, cap, never itself).
 - Second opinion from a third party: on an undecided report the agent buys advice from Rhizo, another team's paid model endpoint found in the Blocky402 directory. Booked as ledger kind `INPUT_COST`.
 - First purchase, testnet: agent `0.0.11727648` paid 5,962,743 tinybars (~$0.003) to `0.0.11716689`, [tx](https://hashscan.io/testnet/transaction/0.0.7162784@1796529064.573361807), SUCCESS on the mirror node. No mainnet purchase yet.
 - LLM treasury accounts created on the EC2 box (keys stay there): testnet `0.0.11756795`, mainnet `0.0.10979153`, both associated with USDC, 0 HBAR. Mainnet creation cost the agent ~2.0 HBAR in fees.
 - One testnet / mainnet switch in the web app, defaulting to testnet, merged into `feature/web-app` (57 unit tests, production build, headless run of 7 pages on both networks).
 
-## Sunday 2026-12-06: LLM treasury live on testnet (10:20–10:35)
+## Sunday 2026-12-06: LLM treasury live on testnet (10:15–10:21)
 - `apps/treasury`: a loopback gateway that owns the Claude key. The agent pays it on Hedera over x402 for every Claude call; it verifies the payment, checks its limits, calls Claude, then settles. Design and limits: `docs/treasury.md`.
 - Live run on testnet, treasury on the desktop against the real facilitator and the real Claude API: fast (Haiku) $0.01 [tx](https://hashscan.io/testnet/transaction/0.0.7162784@1796532651.041024806), strong (Sonnet) $0.05 [tx](https://hashscan.io/testnet/transaction/0.0.7162784@1796532654.484315996), both answered. Treasury `0.0.11756795` holds 1.4008 HBAR from three paid calls; its books show $0.07 income against $0.0026 Claude cost.
 - Found in that run: the default HBAR cap of 1 refused the strong tier (about 1.0006 HBAR); default raised to 3.
-- Not yet (at 10:35): the worker's full report path through the treasury, the systemd units, anything on the EC2 box, any mainnet payment.
+- Not yet (at 10:21): the worker's full report path through the treasury, the systemd units, anything on the EC2 box, any mainnet payment.
 
-## Sunday 2026-12-06: both paid inputs on the server, testnet (10:40–11:00)
+## Sunday 2026-12-06: both paid inputs on the server, testnet (10:22–10:30)
 - PR #3 merged to `main`; code synced to the EC2 box; `qa-treasury` service installed for testnet (127.0.0.1:18795). Testnet-only settings live in systemd drop-ins, not in `.env`, so nothing applies to the mainnet services.
 - Phase 2 end-to-end on the box with every Claude call paid through the treasury: **17/17**. 8 `LLM_COST` ledger rows, each with a Hedera transaction id, $0.20 paid by the agent to the treasury; treasury books: 8 calls, $0.20 income, $0.057 Claude cost, 0 unsettled. Treasury `0.0.11756795` holds 5.40 HBAR.
 - Second opinion bought on the box for report `r_127a35b3a4347aea`: $0.0031 to the third-party seller, [tx](https://hashscan.io/testnet/transaction/0.0.7162784@1796533200.694614596), ledger topic message #40, `INPUT_COST` now in `/api/agent/pnl`.
 - Open point: at $0.01 / $0.05 per call the agent's booked LLM cost per report (about $0.06) is above the $0.05 report fee. The treasury prices are settings and should sit near real Claude cost.
 - Mainnet: treasury and second opinion are still switched off there; no mainnet payment yet.
 
-## Sunday 2026-12-06: prices lowered, mainnet switched on (11:10)
+## Sunday 2026-12-06: prices lowered, mainnet switched on (10:35–10:40)
 - Treasury prices set near real Claude cost on both networks: fast (Haiku) $0.008, strong (Sonnet) $0.015. A testnet call at the new price settled ([tx](https://hashscan.io/testnet/transaction/0.0.7162784@1796533778.241881846)).
 - Mainnet: `qa-treasury-mainnet` running on 127.0.0.1:18796, paying account `0.0.10978013` allowed, treasury `0.0.10979153`. The mainnet agent now pays the treasury for Claude calls (USDC first, HBAR otherwise) and buys a third-party second opinion on undecided reports.
 - Quote checked on mainnet: strong = 0.015 USDC or about 0.30 HBAR. No mainnet payment has happened yet; the first one comes with the next mainnet report.
 
-## Sunday 2026-12-06: web app on main and live (11:35–11:55)
+## Sunday 2026-12-06: web app on main and live (10:40–10:48)
 - PR #6: web app, tester package, demo shop with the package, and the testnet / mainnet switch are on `main`. The books page shows the inputs the agent pays for (treasury-paid model calls, second opinions bought over x402). All suites on `main` pass (169 tests).
 - Web app live at https://app.35-154-253-246.sslip.io as its own service on the EC2 box (`qa-web`), deployed with `deploy/deploy-web.sh` without touching the backend. Every page answers 200 on both networks; headless run at desktop and phone width shows no page errors and no sideways scroll.
 - Not yet verified with real keys: wallet steps on the new-campaign form, the developer review buttons, the tester package against the live API.
 
-## Sunday 2026-12-06: the tester flow works end to end from a public link (12:00–12:20)
+## Sunday 2026-12-06: the tester flow works end to end from a public link (10:48–10:54)
 - Try-it shop live at https://try.35-154-253-246.sslip.io: the demo shop with the tester package installed, for a fresh testnet campaign `c_78496c865e0b2ac3` (chain #19, 20 test USDC, 24 h) with five testers whose bonds are already staked (`apps/agent/scripts/create-demo-campaign.mjs`; ids and keys only on the box).
 - First live run of the tester package against the real API and agent (`examples/demo-shop-tester/scripts/live.mjs`, a normal browser window under a virtual screen): sign in at `/tester`, recording pill, three event batches accepted, report sent, session ended. The agent replayed it, returned **REPRODUCED (high)** and paid the tester ([tx](https://hashscan.io/testnet/transaction/0.0.11727648@1796534640.845560864), verdicts topic #41), with its Claude calls paid through the treasury.
 - A headless browser is refused at sign-in ("This browser looks automated"), as intended.
 - Still not verified with real keys: wallet steps on the new-campaign form and the developer review buttons in the web app.
 
-## Sunday 2026-12-06: own domain behind Cloudflare (12:35–13:10)
+## Sunday 2026-12-06: own domain behind Cloudflare (10:55–11:17)
 - https://qa-init.lowoniron.dev is live: web app at `/`, mainnet API at `/mainnet`, testnet API at `/testnet`. Cloudflare proxy on, origin certificate on the box, the older sslip.io addresses still work.
 - Web app and try-it shop rebuilt against the new API addresses. Headless run of 7 pages at desktop and phone width: all 200, no page errors, API calls go to the new domain.
 - Tester flow re-run with the shop calling the API through Cloudflare: session, three event batches, report and session end all accepted; the agent answered **DUPLICATE** (same bug as the first run's paid report), verdicts topic #42.
