@@ -98,8 +98,14 @@ export type LedgerEntry = {
 /** POST /api/testers. testerKey is returned once, when the tester is first registered: store it next to the tester id. */
 export type RegisterTesterRes = { id: string; testerKey?: string };
 /** testerKey is required for every tester that was registered with one; 403 without it, 403 if the tester is blocked. */
-export type StartSessionReq = { campaignId: string; testerId: string; testerKey: string; turnstileToken: string; botd: unknown };
+/** handoff: true (qa-init's own site) -> StartSessionHandoffRes instead of StartSessionRes; botd may be omitted then. */
+export type StartSessionReq = { campaignId: string; testerId: string; testerKey: string; turnstileToken: string; botd?: unknown; handoff?: boolean };
 export type StartSessionRes = { sessionId: string; token: string; expiresAt: string };
+/** pass: one-time, valid 120 s. Send the browser to `${appUrl}/tester#qa-pass=${pass}`. */
+export type StartSessionHandoffRes = { sessionId: string; pass: string; passExpiresAt: string; appUrl: string };
+/** POST /api/tester-sessions/redeem (the tester package). 201 StartSessionRes; 410 PassError; 403 when botd.bot or ORIGIN_MISMATCH. */
+export type RedeemPassReq = { pass: string; campaignId: string; botd?: unknown };
+export type PassError = { error: string; code: 'PASS_INVALID' | 'ORIGIN_MISMATCH' };
 
 export type EventBatchReq = {
   seq: number;

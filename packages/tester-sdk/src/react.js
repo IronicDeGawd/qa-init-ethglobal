@@ -3,11 +3,11 @@
 import { useEffect } from 'react';
 import { init } from './index.js';
 
-export function QaInit({ apiUrl, campaignId, turnstileSiteKey, testerPath, testerHomeUrl, returnTo }) {
+export function QaInit({ apiUrl, campaignId, turnstileSiteKey, testerPath, testerHomeUrl, returnTo, inAppSignIn }) {
   useEffect(() => {
-    const handle = init({ apiUrl, campaignId, turnstileSiteKey, testerPath, testerHomeUrl, returnTo });
+    const handle = init({ apiUrl, campaignId, turnstileSiteKey, testerPath, testerHomeUrl, returnTo, inAppSignIn });
     return () => handle.destroy();
-  }, [apiUrl, campaignId, turnstileSiteKey, testerPath, testerHomeUrl, returnTo]);
+  }, [apiUrl, campaignId, turnstileSiteKey, testerPath, testerHomeUrl, returnTo, inAppSignIn]);
   return null;
 }
 
