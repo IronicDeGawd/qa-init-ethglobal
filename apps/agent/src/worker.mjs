@@ -9,6 +9,7 @@ import { verifyReport, findDuplicate, reviewSession } from './verify.mjs';
 import * as chain from './chain.mjs';
 import * as secondOpinion from './second-opinion.mjs';
 import { ledgerRows } from './llm-pay.mjs';
+import { joinErrors, failedVerifyOutcome } from './outcome.mjs';
 
 const POLL_MS = 2000;
 const HCS_MSG_USD = 0.0008; // fixed HCS submit fee (USD-pegged), two messages per job
@@ -69,8 +70,10 @@ async function budgetLeft(campaign) {
   return { oc, left: Math.min(oc.remaining, books) };
 }
 
-async function settle({ campaign, tester, verdict, severity, verdictHash, ctx, leftMicro }) {
-  const out = { payoutTx: null, spent: 0, entries: [], txIds: [], note: null };
+const emptySettle = () => ({ payoutTx: null, spent: 0, paid: 0, entries: [], txIds: [], note: null });
+
+/** out is filled as each step lands, so a caller still sees a payout that went through if a later step throws. */
+async function settle({ campaign, tester, verdict, severity, verdictHash, ctx, leftMicro, out = emptySettle() }) {
   if (verdict === 'REPRODUCED') {
     let amount = Number(campaign.payouts?.bug?.[severity] ?? 0);
     // Never ask the escrow for more than it holds: pay what is left (minus the 10% fee) and say so.
@@ -82,7 +85,7 @@ async function settle({ campaign, tester, verdict, severity, verdictHash, ctx, l
     }
     if (amount > 0) {
       const p = await chain.payout(campaign.chain_campaign_id, tester.evm_address, amount, verdictHash);
-      out.payoutTx = p.txId; out.txIds.push(p.txId); out.spent += amount * (1 + chain.FEE_RATE);
+      out.payoutTx = p.txId; out.txIds.push(p.txId); out.spent += amount * (1 + chain.FEE_RATE); out.paid = amount;
       out.entries.push(await ledger('PAYOUT', amount, { ...ctx, txId: p.txId, note: `${severity} bug to ${tester.hedera_account_id}` }));
       out.entries.push(await ledger('FEE', +(amount * chain.FEE_RATE).toFixed(6), { ...ctx, txId: p.txId, note: '10% payout fee' }));
       await q('UPDATE testers SET earned_usdc = earned_usdc + $2 WHERE id=$1', [tester.id, amount]);
@@ -103,14 +106,34 @@ async function settle({ campaign, tester, verdict, severity, verdictHash, ctx, l
   return out;
 }
 
-/** Book gas, then write the verdict and the money movements to HCS. */
+/**
+ * Book gas, then write the verdict and the money movements to HCS. Never throws: callers store the outcome in the
+ * database first, so a mirror-node or HCS failure here is only recorded. Returns { hcsSeq, error }.
+ */
 async function publish({ verdictMsg, verdictHash, payoutTx, entries, txIds, ctx }) {
-  const gas = await gasCostUsd(txIds) + 2 * HCS_MSG_USD;
-  entries.push(await ledger('GAS_COST', -gas, { ...ctx, note: `${txIds.length} contract txs + 2 HCS messages` }));
-  const hcsSeq = await chain.logVerdict({ ...verdictMsg, verdictHash, payoutTx });
-  await chain.logLedger({ type: 'qa-init/ledger', v: 1, ...ctx, verdictSeq: hcsSeq, entries });
-  if (ctx.reportId) await q('UPDATE ledger SET hcs_seq=$2 WHERE report_id=$1 AND hcs_seq IS NULL', [ctx.reportId, hcsSeq]);
-  return hcsSeq;
+  const errors = [];
+  try {
+    const contractGas = await gasCostUsd(txIds).catch((e) => { errors.push(`gas cost unknown: ${e.message}`); return null; });
+    const note = `${txIds.length} contract txs + 2 HCS messages${contractGas === null ? ' (contract tx fees unknown: mirror node error)' : ''}`;
+    entries.push(await ledger('GAS_COST', -((contractGas ?? 0) + 2 * HCS_MSG_USD), { ...ctx, note }));
+  } catch (e) { errors.push(`gas booking: ${e.message}`); }
+  let hcsSeq = null;
+  try {
+    hcsSeq = await chain.logVerdict({ ...verdictMsg, verdictHash, payoutTx });
+    await chain.logLedger({ type: 'qa-init/ledger', v: 1, ...ctx, verdictSeq: hcsSeq, entries });
+    if (ctx.reportId) await q('UPDATE ledger SET hcs_seq=$2 WHERE report_id=$1 AND hcs_seq IS NULL', [ctx.reportId, hcsSeq]);
+  } catch (e) { errors.push(`HCS: ${e.message}`); }
+  const error = errors.length ? `publish failed: ${errors.join('; ')}` : null;
+  if (error) console.error(`[${ctx.reportId ?? ctx.sessionId}] ${error}`);
+  return { hcsSeq, error };
+}
+
+/** Store a report's HCS sequence number and any publish failure, after the outcome itself is stored. */
+async function recordPublish(reportId, { hcsSeq, error }) {
+  await q(`UPDATE reports SET hcs_seq = COALESCE($2, hcs_seq),
+      money_error = CASE WHEN $3::text IS NULL THEN money_error ELSE left(concat_ws('; ', money_error, $3::text), 500) END
+    WHERE id=$1`, [reportId, hcsSeq, error])
+    .catch((e) => console.error(`[${reportId}] could not store the HCS result (${hcsSeq ?? 'none'}${error ? `, ${error}` : ''}): ${e.message}`));
 }
 
 export async function handleVerifyReport(browser, { reportId }) {
@@ -175,20 +198,33 @@ export async function handleVerifyReport(browser, { reportId }) {
   const verdictHash = sha256(JSON.stringify(verdictMsg));
 
   // 3. Pay or slash. A failure here is recorded (DB + HCS) and left for an operator, never retried automatically.
-  let s = { payoutTx: null, spent: 0, entries: [], txIds: [], note: null };
-  try { s = await settle({ campaign, tester, verdict, severity: v.severity, verdictHash, ctx, leftMicro }); }
-  catch (e) { moneyErrors.push(`${verdict === 'REPRODUCED' ? 'payout' : 'slash'}: ${e.message}`); }
+  const s = emptySettle();
+  try { await settle({ campaign, tester, verdict, severity: v.severity, verdictHash, ctx, leftMicro, out: s }); }
+  catch (e) { moneyErrors.push(settleError(verdict, s, e)); }
   entries.push(...s.entries); txIds.push(...s.txIds);
   if (s.note) reason += ` (${s.note})`;
-  const moneyError = moneyErrors.length ? moneyErrors.join('; ').slice(0, 500) : null;
+  const moneyError = joinErrors(moneyErrors);
 
-  // 4. Public record, always
-  const hcsSeq = await publish({ verdictMsg: { ...verdictMsg, reason, moneyError }, verdictHash, payoutTx: s.payoutTx, entries, txIds, ctx });
-  await q(`UPDATE reports SET verdict=$2, severity=$3, reason=$4, evidence=$5, payout_tx=$6, hcs_seq=$7, screenshot=$8, duplicate_of=$9,
-    reviewed_by='agent', money_error=$10 WHERE id=$1`,
-    [reportId, verdict, v.severity ?? null, reason, v.evidence, s.payoutTx, hcsSeq, v.screenshot, duplicateOf, moneyError]);
-  await q('UPDATE campaigns SET spent_usdc = spent_usdc + $2 WHERE id=$1', [campaign.id, (feeOk ? chain.REPORT_FEE_USDC : 0) + s.spent]);
-  console.log(`[${reportId}] ${verdict}${v.severity ? ` (${v.severity})` : ''} — ${reason} | hcs #${hcsSeq} | llm $${llm.toFixed(4)}${moneyError ? ` | MONEY ERROR: ${moneyError}` : ''}`);
+  // 4. Store the outcome before anything else can fail: from here on the report is never PENDING again, so the
+  // job's failure path cannot reopen it for a second payout. One statement, so the report and the campaign's
+  // spent total change together.
+  await q(`WITH r AS (UPDATE reports SET verdict=$2, severity=$3, reason=$4, evidence=$5, payout_tx=$6, screenshot=$7, duplicate_of=$8,
+      reviewed_by='agent', money_error=$9 WHERE id=$1 RETURNING campaign_id)
+    UPDATE campaigns SET spent_usdc = spent_usdc + $10 WHERE id = (SELECT campaign_id FROM r)`,
+    [reportId, verdict, v.severity ?? null, reason, v.evidence, s.payoutTx, v.screenshot, duplicateOf, moneyError,
+      (feeOk ? chain.REPORT_FEE_USDC : 0) + s.spent]);
+
+  // 5. Public record. A failure is added to money_error, never thrown.
+  const pub = await publish({ verdictMsg: { ...verdictMsg, reason, moneyError }, verdictHash, payoutTx: s.payoutTx, entries, txIds, ctx });
+  await recordPublish(reportId, pub);
+  const allErrors = joinErrors([pub.error], moneyError);
+  console.log(`[${reportId}] ${verdict}${v.severity ? ` (${v.severity})` : ''} — ${reason} | hcs #${pub.hcsSeq ?? 'none'} | llm $${llm.toFixed(4)}${allErrors ? ` | MONEY ERROR: ${allErrors}` : ''}`);
+}
+
+/** money_error text for a pay or slash step that threw; says so when the transaction itself went through. */
+function settleError(verdict, s, e) {
+  const what = verdict === 'REPRODUCED' ? 'payout' : 'slash';
+  return s.txIds.length ? `${what} went through (${s.txIds.join(', ')}) but was not fully booked: ${e.message}` : `${what}: ${e.message}`;
 }
 
 export async function handleReviewDecision({ reportId, decision, severity, note }) {
@@ -199,12 +235,20 @@ export async function handleReviewDecision({ reportId, decision, severity, note 
   const verdictMsg = { type: 'qa-init/verdict', v: 1, agent: chain.dep.uaid ?? null, reportId, campaign: campaign.id, chainCampaignId: campaign.chain_campaign_id,
     tester: tester.hedera_account_id, verdict: decision, severity, reason, reviewedBy: 'developer', previous: 'INCONCLUSIVE', at: new Date().toISOString() };
   const verdictHash = sha256(JSON.stringify(verdictMsg));
-  const s = await settle({ campaign, tester, verdict: decision, severity, verdictHash, ctx });
-  const hcsSeq = await publish({ verdictMsg, verdictHash, payoutTx: s.payoutTx, entries: s.entries, txIds: s.txIds, ctx });
-  await q('UPDATE reports SET verdict=$2, severity=$3, reason=$4, payout_tx=$5, hcs_seq=$6 WHERE id=$1',
-    [reportId, decision, severity, reason, s.payoutTx, hcsSeq]);
-  await q('UPDATE campaigns SET spent_usdc = spent_usdc + $2 WHERE id=$1', [campaign.id, s.spent]);
-  console.log(`[${reportId}] developer review -> ${decision} | hcs #${hcsSeq}`);
+  // A failed payout or slash is recorded on the report for an operator, as in handleVerifyReport, never retried.
+  const s = emptySettle();
+  let moneyError = null;
+  try { await settle({ campaign, tester, verdict: decision, severity, verdictHash, ctx, out: s }); }
+  catch (e) { moneyError = settleError(decision, s, e); }
+  // Store the decision and the money before publishing (see handleVerifyReport step 4).
+  await q(`WITH r AS (UPDATE reports SET verdict=$2, severity=$3, reason=$4, payout_tx=$5,
+        money_error = CASE WHEN $6::text IS NULL THEN money_error ELSE left(concat_ws('; ', money_error, $6::text), 500) END
+      WHERE id=$1 RETURNING campaign_id)
+    UPDATE campaigns SET spent_usdc = spent_usdc + $7 WHERE id = (SELECT campaign_id FROM r)`,
+    [reportId, decision, severity, reason, s.payoutTx, moneyError, s.spent]);
+  const pub = await publish({ verdictMsg: moneyError ? { ...verdictMsg, moneyError } : verdictMsg, verdictHash, payoutTx: s.payoutTx, entries: s.entries, txIds: s.txIds, ctx });
+  await recordPublish(reportId, pub);
+  console.log(`[${reportId}] developer review -> ${decision} | hcs #${pub.hcsSeq ?? 'none'}${moneyError ? ` | MONEY ERROR: ${moneyError}` : ''}`);
 }
 
 export async function handleReviewSession({ sessionId }) {
@@ -213,7 +257,7 @@ export async function handleReviewSession({ sessionId }) {
   const campaign = await one('SELECT * FROM campaigns WHERE id=$1', [sess.campaign_id]);
   const tester = await one('SELECT * FROM testers WHERE id=$1', [sess.tester_id]);
   const amount = Number(campaign.payouts?.session ?? 0);
-  const paid = await one("SELECT 1 FROM sessions WHERE campaign_id=$1 AND tester_id=$2 AND verdict='ACCEPTED'", [campaign.id, tester.id]);
+  const paid = await one("SELECT 1 FROM sessions WHERE campaign_id=$1 AND tester_id=$2 AND (verdict='ACCEPTED' OR payout_tx IS NOT NULL)", [campaign.id, tester.id]);
   let accepted = false; let reason; let stats = {};
   const calls = []; const llmNote = `session review ${sessionId}`;
   if (amount <= 0) reason = 'campaign pays no session reward';
@@ -231,13 +275,18 @@ export async function handleReviewSession({ sessionId }) {
     const verdictHash = sha256(JSON.stringify(verdictMsg));
     const p = await chain.payout(campaign.chain_campaign_id, tester.evm_address, amount, verdictHash);
     payoutTx = p.txId;
+    // Store the paid verdict first (one statement): the once-per-tester check reads it, so a later failure here
+    // can never lead to a second reward.
+    await q(`WITH s AS (UPDATE sessions SET verdict='ACCEPTED', review_reason=$2, payout_tx=$3 WHERE id=$1 RETURNING id),
+        t AS (UPDATE testers SET earned_usdc = earned_usdc + $5 WHERE id=$4 RETURNING id)
+      UPDATE campaigns SET spent_usdc = spent_usdc + $7 WHERE id=$6`,
+      [sessionId, reason, payoutTx, tester.id, amount, campaign.id, amount * (1 + chain.FEE_RATE)]);
     entries.push(await ledger('PAYOUT', amount, { campaignId: campaign.id, txId: p.txId, note: `session reward ${sessionId}` }));
     entries.push(await ledger('FEE', +(amount * chain.FEE_RATE).toFixed(6), { campaignId: campaign.id, txId: p.txId, note: '10% payout fee' }));
-    hcsSeq = await publish({ verdictMsg, verdictHash, payoutTx, entries, txIds: [p.txId], ctx });
-    await q('UPDATE testers SET earned_usdc = earned_usdc + $2 WHERE id=$1', [tester.id, amount]);
-    await q('UPDATE campaigns SET spent_usdc = spent_usdc + $2 WHERE id=$1', [campaign.id, amount * (1 + chain.FEE_RATE)]);
+    ({ hcsSeq } = await publish({ verdictMsg, verdictHash, payoutTx, entries, txIds: [p.txId], ctx }));
+  } else {
+    await q('UPDATE sessions SET verdict=$2, review_reason=$3, payout_tx=$4 WHERE id=$1', [sessionId, 'REJECTED', reason, null]);
   }
-  await q('UPDATE sessions SET verdict=$2, review_reason=$3, payout_tx=$4 WHERE id=$1', [sessionId, accepted ? 'ACCEPTED' : 'REJECTED', reason, payoutTx]);
   console.log(`[${sessionId}] session ${accepted ? 'ACCEPTED' : 'REJECTED'} — ${reason}${hcsSeq ? ` | hcs #${hcsSeq}` : ''}`);
 }
 
@@ -251,12 +300,18 @@ export async function runJob(browser, job) {
     await finishJob(job.id);
   } catch (e) {
     console.error(`job ${job.id} (${job.kind}) failed:`, e.message);
-    // No automatic retry: a retry could charge or pay twice. Verification runs before any charge,
-    // so a failure here means the developer was not charged; the report goes to developer review.
+    // No automatic retry: a retry could charge or pay twice. A report still PENDING here was never finished, so it
+    // is closed as "Not verified" (which the review route refuses). The ledger decides what the reason says: if
+    // escrow money already moved for it, it goes to an operator and is never offered for payment again.
     await finishJob(job.id, e.message);
     if (job.kind === 'verify_report' && job.payload?.reportId) {
-      await q("UPDATE reports SET verdict='INCONCLUSIVE', reason=$2, reviewed_by='agent' WHERE id=$1 AND verdict='PENDING'",
-        [job.payload.reportId, `Agent could not verify (${e.message.slice(0, 160)}). No fee charged; developer review needed.`]);
+      const id = job.payload.reportId;
+      try {
+        const rows = (await q('SELECT kind, amount_usd, tx_id, note FROM ledger WHERE report_id=$1', [id])).rows;
+        const o = failedVerifyOutcome(e.message, rows);
+        await q(`UPDATE reports SET verdict='INCONCLUSIVE', reason=$2, reviewed_by='agent', money_error=COALESCE($3, money_error)
+          WHERE id=$1 AND verdict='PENDING'`, [id, o.reason, o.moneyError]);
+      } catch (err) { console.error(`[${id}] could not close the failed report: ${err.message}`); }
     }
   }
 }
