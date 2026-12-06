@@ -21,3 +21,8 @@ data/*
 !data/.gitkeep
 *.sql.gz
 *.zip
+
+# demo video: local recording script and media (the video kit lives in context/video)
+apps/agent/scripts/record-demo.mjs
+*.mp4
+*.webm
