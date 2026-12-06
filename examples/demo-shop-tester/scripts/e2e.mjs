@@ -14,6 +14,8 @@ const { chromium } = createRequire(new URL('apps/agent/package.json', repo))('pl
 // ------------------------------------------------------------------ mock qa-init API
 const calls = [];
 const SESSION = { sessionId: 's_mock1', token: 'tok_mock_secret' };
+const GOOD_PASS = 'pass_mock_good';
+let passUsed = false;
 const api = http.createServer(async (req, res) => {
   const cors = { 'access-control-allow-origin': req.headers.origin || '*', 'access-control-allow-headers': 'content-type, authorization', 'access-control-allow-methods': 'POST, GET, OPTIONS' };
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
@@ -22,6 +24,15 @@ const api = http.createServer(async (req, res) => {
   calls.push({ at: Date.now(), method: req.method, path: req.url, auth: req.headers.authorization || null, body });
   const reply = (status, data) => { res.writeHead(status, { ...cors, ...(data ? { 'content-type': 'application/json' } : {}) }); res.end(data ? JSON.stringify(data) : undefined); };
   const authed = req.headers.authorization === `Bearer ${SESSION.token}`;
+  if (req.url === '/api/tester-sessions/redeem') {
+    // One good pass, usable once, like the real API; anything else is a wrong or used pass.
+    if (body.pass !== GOOD_PASS || passUsed || body.campaignId !== 'c_mock1') {
+      return reply(410, { error: 'this sign-in pass is wrong, expired or already used: start the session again on qa-init', code: 'PASS_INVALID' });
+    }
+    passUsed = true;
+    await new Promise((r) => setTimeout(r, 300)); // long enough to look at the address bar mid-redeem
+    return reply(201, { ...SESSION, expiresAt: new Date(Date.now() + 2 * 3600e3).toISOString() });
+  }
   if (req.url === '/api/tester-sessions') {
     if (body.testerKey !== 'right-key') return reply(403, { error: 'testerKey missing or wrong for this tester' });
     return reply(201, { ...SESSION, expiresAt: new Date(Date.now() + 2 * 3600e3).toISOString() });
@@ -37,6 +48,8 @@ const apiUrl = `http://127.0.0.1:${api.address().port}`;
 // ------------------------------------------------------------------ the example shop, built against the mock
 process.env.QA_INIT_API_URL = apiUrl;
 process.env.QA_INIT_CAMPAIGN_ID = 'c_mock1';
+const TESTER_HOME = 'http://qa-init.invalid/test'; // only checked as a link target, never opened
+process.env.QA_INIT_TESTER_HOME_URL = TESTER_HOME;
 const { serve } = await import('../server.mjs');
 const shop = await serve(0);
 const shopUrl = `http://127.0.0.1:${shop.address().port}`;
@@ -67,27 +80,48 @@ assert.equal(await page.locator('#qa-init-root').count(), 0, 'no UI without a se
 assert.ok(!fetched.some((u) => u.includes('/chunks/rrweb')), 'rrweb not loaded for normal visitors');
 log('normal visitor: 0 API calls, no pill, rrweb chunk not downloaded');
 
-// 2. /tester sign-in: wrong key shows a plain message, right key starts the session and returns to the shop.
-await page.goto(`${shopUrl}/tester`);
-await page.locator('#qa-tester-id').waitFor();
-await page.waitForFunction(() => document.querySelector('[slot="turnstile"]')?.textContent.includes('Turnstile'));
-await page.fill('#qa-tester-id', 't_mock1');
-await page.fill('#qa-tester-key', 'wrong-key');
-await page.getByRole('button', { name: 'Start session' }).click();
-await page.getByRole('alert').filter({ hasText: 'tester key does not match' }).waitFor();
-log('wrong key ->', JSON.stringify(await page.getByRole('alert').textContent()));
-await page.waitForTimeout(100); // Turnstile stub hands out a fresh token after reset
-await page.fill('#qa-tester-key', 'right-key');
+// 2. /tester (default, no inAppSignIn). Sessions start on qa-init's site, which sends the tester here with a pass.
+const turnstileRequests = () => fetched.filter((u) => u.startsWith('https://challenges.cloudflare.com/')).length;
+const panel = () => page.locator('#qa-init-root .surf'); // Playwright locators pierce the open shadow root
 await mkdir(out, { recursive: true });
+
+// 2a. No pass, no session: only the "Start your session on qa-init" notice, linking to the tester home.
+await page.goto(`${shopUrl}/tester`);
+await page.getByRole('heading', { name: 'Start your session on qa-init' }).waitFor();
+assert.equal(await page.getByRole('link', { name: 'Open qa-init' }).getAttribute('href'), TESTER_HOME);
+assert.equal(await page.locator('#qa-tester-id').count(), 0, 'no sign-in form by default');
 await page.setViewportSize({ width: 390, height: 844 });
-await page.screenshot({ path: new URL('signin-390.png', out).pathname });
+await page.screenshot({ path: new URL('tester-notice-390.png', out).pathname });
 await page.setViewportSize({ width: 1280, height: 800 });
-await Promise.all([page.waitForURL(`${shopUrl}/`), page.getByRole('button', { name: 'Start session' }).click()]);
-const start = apiCalls('/api/tester-sessions').filter((c) => c.path === '/api/tester-sessions').at(-1);
-assert.deepEqual(Object.keys(start.body).sort(), ['botd', 'campaignId', 'testerId', 'testerKey', 'turnstileToken']);
-assert.equal(start.body.campaignId, 'c_mock1');
-assert.equal(start.body.turnstileToken, 'XXXX.DUMMY.TOKEN.XXXX');
-log('session start body:', JSON.stringify({ ...start.body, testerKey: '(hidden)' }));
+log('tester page without a pass:', JSON.stringify((await panel().textContent()).replace(/\s+/g, ' ')));
+
+// 2b. A wrong pass: gone from the address bar, a plain message and a link back to qa-init.
+await page.goto(`${shopUrl}/tester#qa-pass=pass_mock_wrong`);
+await page.getByRole('alert').filter({ hasText: 'expired or was already used' }).waitFor();
+assert.equal(page.url(), `${shopUrl}/tester`, 'the pass is removed from the address bar');
+assert.equal(await page.getByRole('link', { name: 'Back to qa-init' }).getAttribute('href'), TESTER_HOME);
+await page.setViewportSize({ width: 390, height: 844 });
+await page.screenshot({ path: new URL('pass-refused-390.png', out).pathname });
+await page.setViewportSize({ width: 1280, height: 800 });
+log('wrong pass ->', JSON.stringify(await page.getByRole('alert').textContent()));
+
+// 2c. The good pass: removed from the address bar before it is redeemed, then the session starts and the shop opens.
+await page.goto(`${shopUrl}/tester?return=/#qa-pass=${GOOD_PASS}`);
+await page.waitForFunction(() => location.pathname === '/tester' && location.hash === '' && location.search === '?return=/');
+assert.ok(!page.url().includes(GOOD_PASS), 'pass not in the address bar while redeeming');
+await page.waitForURL(`${shopUrl}/`);
+const redeem = apiCalls('/redeem').at(-1);
+assert.deepEqual(Object.keys(redeem.body).sort(), ['botd', 'campaignId', 'pass']);
+assert.equal(redeem.body.campaignId, 'c_mock1');
+assert.equal(redeem.body.pass, GOOD_PASS);
+assert.equal(apiCalls('/api/tester-sessions').filter((c) => c.path === '/api/tester-sessions').length, 0, 'the package never starts a session itself');
+await page.goBack(); // the history entry the pass came in on no longer holds it
+assert.equal(page.url(), `${shopUrl}/tester?return=/`, 'no pass in the history entry either');
+await page.getByRole('heading', { name: 'Your tester session is running' }).waitFor();
+assert.equal(apiCalls('/redeem').length, 2, 'going back does not redeem again');
+await page.goto(`${shopUrl}/`);
+assert.equal(turnstileRequests(), 0, 'no Turnstile request on the tester page by default');
+log('pass redeemed, body:', JSON.stringify({ ...redeem.body, pass: '(hidden)' }), '- fragment gone, 0 Turnstile requests');
 
 // 3. Recording: the pill shows, the tester hits the planted checkout bug, then a full page load.
 await page.getByRole('region', { name: 'qa-init tester session' }).waitFor();
@@ -224,6 +258,33 @@ await page.click('#add');
 await page.waitForTimeout(6000);
 assert.equal(calls.length, after401, 'no batches after a 401');
 log('401 on events: recording stopped, pill says the session ended or expired');
+
+// 9. inAppSignIn: true keeps the old form: wrong key shows a plain message, right key starts the session.
+await page.route(`${shopUrl}/qa-init.config.js`, async (route) => {
+  const body = (await (await route.fetch()).text()).replace('export default {', 'export default {\n  "inAppSignIn": true,');
+  await route.fulfill({ contentType: 'text/javascript', body });
+});
+await page.goto(`${shopUrl}/tester`);
+await page.locator('#qa-tester-id').waitFor();
+await page.waitForFunction(() => document.querySelector('[slot="turnstile"]')?.textContent.includes('Turnstile'));
+assert.ok(turnstileRequests() > 0, 'Turnstile loads with inAppSignIn');
+await page.fill('#qa-tester-id', 't_mock1');
+await page.fill('#qa-tester-key', 'wrong-key');
+await page.getByRole('button', { name: 'Start session' }).click();
+await page.getByRole('alert').filter({ hasText: 'tester key does not match' }).waitFor();
+log('inAppSignIn wrong key ->', JSON.stringify(await page.getByRole('alert').textContent()));
+await page.waitForTimeout(100); // Turnstile stub hands out a fresh token after reset
+await page.fill('#qa-tester-key', 'right-key');
+await page.setViewportSize({ width: 390, height: 844 });
+await page.screenshot({ path: new URL('signin-390.png', out).pathname });
+await page.setViewportSize({ width: 1280, height: 800 });
+await Promise.all([page.waitForURL(`${shopUrl}/`), page.getByRole('button', { name: 'Start session' }).click()]);
+const start = apiCalls('/api/tester-sessions').filter((c) => c.path === '/api/tester-sessions').at(-1);
+assert.deepEqual(Object.keys(start.body).sort(), ['botd', 'campaignId', 'testerId', 'testerKey', 'turnstileToken']);
+assert.equal(start.body.campaignId, 'c_mock1');
+assert.equal(start.body.turnstileToken, 'XXXX.DUMMY.TOKEN.XXXX');
+await page.getByRole('region', { name: 'qa-init tester session' }).waitFor();
+log('inAppSignIn session start body:', JSON.stringify({ ...start.body, testerKey: '(hidden)' }), '- pill showing');
 
 assert.deepEqual(pageErrors.filter((m) => !/rate/.test(m)), [], 'no page errors other than the planted bug');
 console.log(`\nall checks passed (${calls.length} mock API calls). Screenshots: ${out.pathname}`);
