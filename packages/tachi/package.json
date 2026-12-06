@@ -1,0 +1,21 @@
+{
+  "name": "@qa-init/tachi",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "main": "index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./chain": "./chain.mjs",
+    "./compile": "./compile.mjs"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@noble/curves": "^2.4.0",
+    "@tachibtc/tachi-sdk-ts": "0.3.0",
+    "ethers": "^6.13.0",
+    "solc": "0.8.39"
+  }
+}
