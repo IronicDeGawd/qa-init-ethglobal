@@ -116,5 +116,11 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - The site shows the rail on campaign lists and pages, links Tachi transactions to the Tachi explorer, offers the Tachi rail in the campaign form on testnet, and lets a tester save a Tachi address. Checked headless at two widths: 7 pages, no page errors.
 - Limits: Tachi signs with Bitcoin keys, so funding and staking on that rail use the command-line tool, not a browser wallet; the test token is minted by the agent; a Tachi campaign's leftover budget is refunded by a command, not by itself.
 
+## Sunday 2026-12-06: every wallet and review step driven from the pages (19:30–19:45)
+- `apps/agent/scripts/web-wallet-e2e.mjs` now uses two throwaway testnet accounts, a developer and a tester, and also covers Reject and the Tachi rail's screens. Run on the server against the live site: **17 of 18**, no page errors.
+- Hedera: campaign funded from the form (`c_ba924634cf4a994e`, chain #29), tester registered and bonded from the tester page, a real bug verified and paid by the agent, the developer's Pay from the campaign page paid the tester 1 test USDC, the developer's Reject closed a report unpaid.
+- Tachi rail: campaign #4 funded with the command-line tool and registered through the form's Bitcoin option (`c_8a1141e088174f39`); a tester saved a Tachi address from the tester page.
+- The one failed check read the new Tachi campaign's page before it had loaded; a separate headless check shows the rail tag there, and the script now waits for it.
+
 ## Saturday 2026-12-05, late
 - 18:36 check: HIP-1215 auto-refund ran on mainnet. Campaign #1 Ended, 1.25 USDC returned to the developer, float cost ~0.10 HBAR. Full mainnet lifecycle (fund → verify → pay/slash → HCS → refund) proven.

@@ -38,23 +38,28 @@ const until = async (pred, label, tries = 60, ms = 5000) => {
 const operator = makeClient();
 const token = TokenId.fromString(dep.usdcTokenId);
 // The account is kept in data/ (ignored, owner-only) so a rerun reuses it instead of spending HBAR on a new one.
-const keyFile = new URL('../../../data/web-wallet-e2e-account.json', import.meta.url);
-const saved = await readFile(keyFile, 'utf8').then(JSON.parse).catch(() => null);
-const key = saved ? PrivateKey.fromStringECDSA(saved.key) : PrivateKey.generateECDSA();
-let accountId = saved?.accountId;
-const usdcMicro = (BUDGET + 1) * 1e6;
-if (!accountId) {
-  accountId = (await (await new AccountCreateTransaction().setECDSAKeyWithAlias(key).setInitialBalance(new Hbar(Number(process.env.E2E_HBAR || 12)))
-    .setMaxAutomaticTokenAssociations(-1).execute(operator)).getReceipt(operator)).accountId.toString();
-  await writeFile(keyFile, JSON.stringify({ accountId, key: key.toStringRaw() }), { mode: 0o600 });
-}
-if (await tokenBalance(accountId, dep.usdcTokenId).catch(() => 0) < usdcMicro) {
-  await (await new TransferTransaction().addTokenTransfer(token, AccountId.fromString(OPERATOR_ID), -usdcMicro).addTokenTransfer(token, accountId, usdcMicro)
-    .execute(operator)).getReceipt(operator);
-}
 const provider = new JsonRpcProvider(RPC);
-const wallet = new Wallet('0x' + key.toStringRaw(), provider);
-console.log(`testnet account ${accountId} (${wallet.address}) with ${BUDGET + 1} test USDC`);
+async function throwaway(file, hbar, usdcMicro) {
+  const keyFile = new URL(`../../../data/${file}`, import.meta.url);
+  const saved = await readFile(keyFile, 'utf8').then(JSON.parse).catch(() => null);
+  const key = saved ? PrivateKey.fromStringECDSA(saved.key) : PrivateKey.generateECDSA();
+  let id = saved?.accountId;
+  if (!id) {
+    id = (await (await new AccountCreateTransaction().setECDSAKeyWithAlias(key).setInitialBalance(new Hbar(hbar))
+      .setMaxAutomaticTokenAssociations(-1).execute(operator)).getReceipt(operator)).accountId.toString();
+    await writeFile(keyFile, JSON.stringify({ accountId: id, key: key.toStringRaw() }), { mode: 0o600 });
+  }
+  if (await tokenBalance(id, dep.usdcTokenId).catch(() => 0) < usdcMicro) {
+    await (await new TransferTransaction().addTokenTransfer(token, AccountId.fromString(OPERATOR_ID), -usdcMicro).addTokenTransfer(token, id, usdcMicro)
+      .execute(operator)).getReceipt(operator);
+  }
+  return { accountId: id, wallet: new Wallet('0x' + key.toStringRaw(), provider) };
+}
+// The escrow refuses to pay a campaign's own developer, so the tester is a second account.
+const developer = await throwaway('web-wallet-e2e-account.json', Number(process.env.E2E_HBAR || 12), (BUDGET + 1) * 1e6);
+const testerAcct = await throwaway('web-wallet-e2e-tester.json', Number(process.env.E2E_TESTER_HBAR || 10), 1e6);
+let { accountId, wallet } = developer; // the injected wallet signs as whoever `wallet` is
+console.log(`testnet developer ${developer.accountId} (${developer.wallet.address}), tester ${testerAcct.accountId} (${testerAcct.wallet.address})`);
 await sleep(6000);
 
 // ---------------------------------------------------------------- the injected wallet
@@ -152,6 +157,7 @@ try {
   check('A wallet paid the budget', before - after === BUDGET * 1e6, `${(before - after) / 1e6} USDC left the wallet`);
 
   // -------------------------------------------------------------- B. register as a tester and stake the bond
+  ({ accountId, wallet } = testerAcct);
   await page.goto(`${WEB}/test?net=testnet`, { waitUntil: 'networkidle' });
   await page.fill('input[name=hederaAccountId]', accountId);
   await page.getByRole('button', { name: 'Register as a tester' }).click();
@@ -214,6 +220,47 @@ try {
   await sleep(5000);
   const walletAfter = await tokenBalance(accountId, dep.usdcTokenId);
   check('C the tester wallet received the payout', walletAfter > walletBefore, `+${(walletAfter - walletBefore) / 1e6} USDC`);
+
+  // A third report, again turned into one that needs a decision, rejected from the page.
+  const third = await file('Coupon makes checkout fail', 'Three stickers plus WELCOME5: Checkout leaves the total empty and logs a TypeError');
+  await until(async () => { const r = await report(third); return r?.verdict !== 'PENDING' && r; }, 'third verdict');
+  await q("UPDATE reports SET verdict='INCONCLUSIVE', reviewed_by=NULL, duplicate_of=NULL WHERE id=$1", [third]);
+  await page.goto(`${WEB}/campaigns/${campaignId}?net=testnet`, { waitUntil: 'networkidle' });
+  const keyBox2 = page.getByPlaceholder('Developer key');
+  if (await keyBox2.count()) { await keyBox2.first().fill(devKey ?? ''); await keyBox2.first().press('Enter').catch(() => {}); }
+  const reject = page.getByRole('button', { name: 'Reject the report' }).first();
+  await reject.waitFor({ timeout: 30_000 });
+  await until(async () => reject.isEnabled(), 'Reject button to be enabled', 20, 1000);
+  await reject.click();
+  const rRejected = await until(async () => { const r = await report(third); return r?.verdict === 'NOT_REPRODUCED' && r; }, 'rejection to be applied', 40);
+  check('C Reject from the page closed the report unpaid', !Number(rRejected.paidUsdc), `${rRejected.verdict}, paid ${rRejected.paidUsdc}`);
+
+  // -------------------------------------------------------------- D. the Tachi rail's two screens (optional)
+  if (process.env.TACHI_CAMPAIGN_ID && process.env.TACHI_DEVELOPER) {
+    await page.goto(`${WEB}/campaigns/new?net=testnet`, { waitUntil: 'networkidle' });
+    await page.fill('input[name=appUrl]', APP);
+    await page.locator('input[name=appUrl]').locator('xpath=following-sibling::button').click();
+    await page.getByText(/Found the qa-init tester page/).waitFor({ timeout: 30_000 });
+    await page.getByLabel('Budget').fill(String(process.env.TACHI_BUDGET || 5));
+    await page.locator('input[name=rail][value=tachi]').check();
+    await page.fill('input[name=tachiAddress]', process.env.TACHI_DEVELOPER);
+    await page.fill('input[name=chainCampaignId]', String(process.env.TACHI_CAMPAIGN_ID));
+    await page.getByRole('button', { name: 'Register with qa-init' }).click();
+    await page.getByRole('button', { name: 'Open your campaign' }).waitFor({ timeout: 60_000 });
+    await page.getByRole('button', { name: 'Open your campaign' }).click();
+    await page.waitForURL(/\/campaigns\/c_[0-9a-f]+/, { timeout: 30_000 });
+    const tachiCampaign = await must(api('GET', `/api/campaigns/${new URL(page.url()).pathname.split('/').pop()}`));
+    check('D Tachi campaign registered from the form', tachiCampaign.rail === 'tachi' && tachiCampaign.chainCampaignId === Number(process.env.TACHI_CAMPAIGN_ID),
+      `${tachiCampaign.id}, Tachi #${tachiCampaign.chainCampaignId}, budget ${tachiCampaign.budgetUsdc}`);
+    check('D its page shows the rail', await page.getByText(/Paid on Bitcoin/i).first().waitFor({ timeout: 20_000 }).then(() => true, () => false));
+    if (process.env.TACHI_TESTER_ADDRESS) {
+      await page.goto(`${WEB}/test?net=testnet`, { waitUntil: 'networkidle' });
+      await page.fill('input[name=tachiAddress]', process.env.TACHI_TESTER_ADDRESS);
+      await page.getByRole('button', { name: 'Save address' }).click();
+      const savedT = await until(async () => { const t = await must(api('GET', `/api/testers/${testerId}`)); return t.tachiAddress && t; }, 'Tachi address to be saved', 12, 2500);
+      check('D tester saved a Tachi address from the page', savedT.tachiAddress === process.env.TACHI_TESTER_ADDRESS.toLowerCase(), `${savedT.tachiAddress}, bonded ${savedT.tachiBonded}`);
+    }
+  }
 } catch (e) {
   check(`stopped: ${e.message.slice(0, 300)}`, false);
   await page.screenshot({ path: new URL('../../../data/web-wallet-e2e-fail.png', import.meta.url).pathname, fullPage: true }).catch(() => {});
