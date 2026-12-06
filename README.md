@@ -13,7 +13,7 @@ Built for **ETHGlobal Agentic Markets (December 2026)**, Hedera's **Most Profita
 | --- | --- |
 | Web app | https://qa-init.lowoniron.dev (switch between testnet and mainnet in the header) |
 | Agent's books | https://qa-init.lowoniron.dev/books |
-| Try it as a tester (testnet, play money) | https://try.35-154-253-246.sslip.io/tester |
+| Try it as a tester (testnet, play money) | https://qa-init.lowoniron.dev/test?net=testnet (sessions open the demo shop at `try.35-154-253-246.sslip.io`) |
 | APIs | `https://qa-init.lowoniron.dev/testnet` and `/mainnet` |
 | Contracts, topics, accounts | [`docs/deployments.md`](docs/deployments.md) |
 
@@ -52,8 +52,10 @@ CLI, contracts, transaction links, what is mocked and the security note: [`docs/
 1. **A developer funds a campaign.** They add the `qa-init` package to their web app and put a USDC budget into
    the `CampaignEscrow` contract on Hedera. The contract schedules its own refund of whatever is left when the
    campaign ends.
-2. **A tester signs in on the app's `/tester` page.** They need a 0.50 USDC bond staked in the same contract. From
-   then on their session is recorded; normal visitors are never recorded and never see the tester UI.
+2. **A tester starts a session on qa-init's tester page.** They need a 0.50 USDC bond staked in the same contract.
+   The person check runs on qa-init's own site; the browser is then sent to the app with a one-time pass, and the
+   package there starts recording. A developer needs no bot-check setup. Normal visitors are never recorded and
+   never see the tester UI.
 3. **The tester reports a bug** with what they expected and what happened.
 4. **The agent checks it.** It reads the recording, plans the steps, replays them in its own headless browser on the
    normal app URL, and judges the result from the page, console errors and a screenshot.
@@ -142,8 +144,9 @@ A developer pays $2.25 for a verified $2 bug: $2.00 to the tester, $0.25 to the 
 - **Campaign registration is first come, first served too.** The API checks that a campaign was funded on-chain by
   the account named in the request, but not that the caller controls that account. Someone who registers a funded
   campaign before its owner gets its developer key. The fix is a wallet signature at registration.
-- **The bot check uses Cloudflare's test keys** on the live demo, so starting a session can be scripted. BotD is
-  reported by the browser and is not a gate either. Real Turnstile keys close this.
+- **The bot check uses Cloudflare's test keys** on the live demo, so the Turnstile step passes everyone. It now
+  runs only on qa-init's own site, so one real key for one hostname closes this for every project. BotD runs in
+  the app when the pass is redeemed and does refuse automated browsers, but it is reported by the browser.
 - **Agent profit on the books page nets two accounts.** Fees and slashes land in the fee treasury account; costs
   are paid from the agent's own account. Claude calls paid to the LLM treasury are transfers between the team's
   accounts, shown as a cost of the agent.
