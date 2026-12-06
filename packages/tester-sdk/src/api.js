@@ -17,10 +17,11 @@ export async function call(apiUrl, path, { body, token, keepalive = false } = {}
   }
   let data;
   if (res.status !== 204) { try { data = await res.json(); } catch { data = undefined; } }
-  return res.ok ? { ok: true, status: res.status, data } : { ok: false, status: res.status, error: data?.error };
+  return res.ok ? { ok: true, status: res.status, data } : { ok: false, status: res.status, error: data?.error, code: data?.code };
 }
 
 export const startSession = (apiUrl, body) => call(apiUrl, '/api/tester-sessions', { body });
+export const redeemPass = (apiUrl, body) => call(apiUrl, '/api/tester-sessions/redeem', { body });
 export const sendEvents = (apiUrl, s, batch, keepalive) =>
   call(apiUrl, `/api/tester-sessions/${encodeURIComponent(s.sessionId)}/events`, { body: batch, token: s.token, keepalive });
 export const endSession = (apiUrl, s) =>

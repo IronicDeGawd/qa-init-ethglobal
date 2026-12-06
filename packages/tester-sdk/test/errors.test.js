@@ -39,6 +39,13 @@ test('missing report fields and unreachable API', () => {
   assert.match(messageFor({ status: 0 }), /Could not reach qa-init/);
 });
 
+test('a refused sign-in pass says the link expired or belongs to another app', () => {
+  const invalid = { status: 410, code: 'PASS_INVALID', error: 'this sign-in pass is wrong, expired or already used: start the session again on qa-init' };
+  assert.match(messageFor(invalid, 'redeem'), /expired or was already used/);
+  assert.match(messageFor({ status: 403, code: 'ORIGIN_MISMATCH', error: 'this sign-in pass belongs to another app' }, 'redeem'), /another app/);
+  assert.match(messageFor({ status: 403, error: 'automation detected' }, 'redeem'), /looks automated/);
+});
+
 test('anything else names the status without blaming the tester', () => {
   assert.match(messageFor({ status: 500, error: 'boom' }), /error 500/);
 });
