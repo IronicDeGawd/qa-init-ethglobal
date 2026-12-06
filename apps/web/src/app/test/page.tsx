@@ -4,7 +4,7 @@ import { Loading } from "@/components/books/live";
 import { TesterHome } from "@/components/tester/tester-home";
 
 export const metadata: Metadata = {
-  title: "Test and earn | qa-init",
+  title: "Test and earn",
   description: "Test real web apps and earn USDC on Hedera when an AI agent confirms your bug, or for genuine sessions of use.",
 };
 

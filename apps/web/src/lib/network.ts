@@ -102,8 +102,8 @@ export function hashscanUrl(net: Net, kind: HashScanKind, id: string): string {
 // ---------------------------------------------------------------- where the qa-init API lives
 
 const DEFAULT_API: Record<Net, string> = {
-  testnet: "https://testnet.35-154-253-246.sslip.io",
-  mainnet: "https://api.35-154-253-246.sslip.io",
+  testnet: "https://qa-init.lowoniron.dev/testnet",
+  mainnet: "https://qa-init.lowoniron.dev/mainnet",
 };
 
 /** The qa-init API for one network, without a trailing slash. `NEXT_PUBLIC_API_TESTNET` / `_MAINNET` override it. */

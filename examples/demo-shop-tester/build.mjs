@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(here, 'dist');
 
 export const config = () => ({
-  apiUrl: process.env.QA_INIT_API_URL || 'https://testnet.35-154-253-246.sslip.io',
+  apiUrl: process.env.QA_INIT_API_URL || 'https://qa-init.lowoniron.dev/testnet',
   campaignId: process.env.QA_INIT_CAMPAIGN_ID || 'c_set_me',
   turnstileSiteKey: process.env.QA_INIT_TURNSTILE_SITE_KEY || undefined,
   testerHomeUrl: process.env.QA_INIT_TESTER_HOME_URL || undefined,
