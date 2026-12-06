@@ -17,14 +17,13 @@ import {
   registerCampaign,
   toMicroUsdc,
   validateCampaignForm,
-  withNet,
   type AgentInfo,
   type CampaignForm,
   type CampaignPlan,
   type InstallCheck,
-  type Net,
   type RegisteredCampaign,
 } from "@/lib/developer-api";
+import { apiBase, NET_INFO, withNet, type Net } from "@/lib/network";
 import { accountIdFor, connectWallet, getWallet, readCall, sendAndWait, walletErrorText } from "./wallet";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
@@ -267,15 +266,21 @@ export function NewCampaignForm({ net, agent }: { net: Net; agent: AgentInfo | n
 
       <Section n={3} title="Fund it from your wallet" aside="two signatures, then qa-init registers it">
         <div className="flex flex-col">
-          <p className="border-b border-line px-4 pb-4 text-sm text-mute sm:px-5">
+          <p className="border-b border-line px-4 pb-3 text-sm sm:px-5" role="note">
+            <b className={cx("font-medium", net === "mainnet" ? "text-wait" : "text-text")}>
+              The money moves on Hedera {NET_INFO[net].label} (chain id {NET_INFO[net].chainId}).
+            </b>{" "}
+            <span className={net === "mainnet" ? "text-wait" : "text-mute"}>
+              {net === "mainnet"
+                ? "That is real USDC and HBAR. To try it with play money first, switch to testnet at the top."
+                : "That is play money: nothing here costs anything. Switch to mainnet at the top to use real USDC."}
+            </span>
+          </p>
+          <p className="border-b border-line px-4 py-4 text-sm text-mute sm:px-5">
             Your budget goes into an escrow: a program on the Hedera network that holds the money and only lets the agent pay for verified work.
             You need a browser wallet such as MetaMask with USDC for the budget and a little HBAR, Hedera&apos;s own coin, for network fees; the
-            wallet shows the exact fee before you sign.{" "}
-            {net === "mainnet" ? (
-              <b className="font-medium text-wait">You are on mainnet: this uses real USDC.</b>
-            ) : (
-              "On testnet the budget uses qa-init's test USDC, which has no value; ask the qa-init team for some."
-            )}
+            wallet shows the exact fee before you sign.
+            {net === "testnet" ? " On testnet the budget uses qa-init's test USDC, which has no value; ask the qa-init team for some." : ""}
           </p>
           {!agent ? (
             <p className="border-b border-line px-4 py-3 text-sm text-no sm:px-5" role="alert">
@@ -289,7 +294,7 @@ export function NewCampaignForm({ net, agent }: { net: Net; agent: AgentInfo | n
             </p>
           ) : null}
           <StepRow n={1} title="Connect your wallet" step={steps.connect} net={net}
-            hint={account ? `Connected ${account.evm}${account.id ? `, Hedera account ${account.id}` : ""}.` : `Switches your wallet to ${net === "mainnet" ? "Hedera Mainnet" : "Hedera Testnet"}.`}
+            hint={account ? `Connected ${account.evm}${account.id ? `, Hedera account ${account.id}` : ""}.` : `Switches your wallet to Hedera ${NET_INFO[net].label}, chain id ${NET_INFO[net].chainId}.`}
             action={<Button look={steps.connect.state === "done" ? "quiet" : "primary"} onClick={connect} disabled={!hasWallet || !agent || steps.connect.state === "working"}>{steps.connect.state === "done" ? "Connected" : "Connect wallet"}</Button>}
           />
           <StepRow n={2} title={`Allow the escrow to take ${plan ? plan.budgetUsdc.toFixed(2) : "your budget in"} USDC`} step={steps.approve} net={net}
@@ -298,7 +303,7 @@ export function NewCampaignForm({ net, agent }: { net: Net; agent: AgentInfo | n
           />
           <StepRow n={3} title="Create the campaign in the escrow" step={steps.fund} net={net}
             hint={`Moves ${plan ? plan.budgetUsdc.toFixed(2) : "the"} USDC into the escrow and schedules the automatic refund of what is left.`}
-            action={<Button onClick={fund} disabled={!formReady || steps.approve.state !== "done" || !account?.id || steps.fund.state === "working" || steps.fund.state === "done"}>{steps.fund.state === "done" ? "Funded" : `Fund ${plan ? plan.budgetUsdc.toFixed(2) : ""} USDC`}</Button>}
+            action={<Button onClick={fund} disabled={!formReady || steps.approve.state !== "done" || !account?.id || steps.fund.state === "working" || steps.fund.state === "done"}>{steps.fund.state === "done" ? "Funded" : `Fund ${plan ? plan.budgetUsdc.toFixed(2) : ""} USDC on ${net}`}</Button>}
           />
           <StepRow n={4} title="Register it with qa-init" step={steps.register} net={net}
             hint="Happens by itself after step 3. qa-init reads the budget and end time from the escrow, not from this form."
@@ -476,6 +481,12 @@ function KeyScreen({ campaign, net, onOpen }: { campaign: RegisteredCampaign; ne
           <span className="font-mono text-text">{campaign.appUrl}/tester</span> with testers; their reports appear on your campaign page and the
           agent checks each one in about a minute.
         </p>
+        <p className="text-mute">
+          Point the qa-init package in your app at this campaign on {net}; the API address below is the {net} one:
+        </p>
+        <code className="rounded-lg border border-line bg-bg px-3 py-2.5 font-mono text-[13px] break-all">
+          {`init({ apiUrl: '${apiBase(net)}', campaignId: '${campaign.id}' })`}
+        </code>
         <ButtonLink look="quiet" className="self-start" href={withNet("/test", net)}>
           See what testers see
         </ButtonLink>

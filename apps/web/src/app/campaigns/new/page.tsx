@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { NewCampaignForm } from "@/components/campaign/new-campaign-form";
 import { Loading, PageFrame } from "@/components/campaign/page-states";
-import { apiGet, parseNet, withNet, type AgentInfo } from "@/lib/developer-api";
+import { apiGet, type AgentInfo } from "@/lib/developer-api";
+import { parseNet, withNet } from "@/lib/network";
 
 export const metadata: Metadata = { title: "New campaign" };
 

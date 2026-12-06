@@ -1,9 +1,10 @@
 "use client";
-// Client-side loading of live API data, plus the network switch and the loading / API-down states every public
-// page shares. Data is fetched in the browser so a page never shows numbers baked in at build time.
+// Client-side loading of live API data, plus the loading / API-down states every public page shares. The network
+// switch now lives in components/net.tsx. Data is fetched in the browser so a page never shows numbers baked in at build time.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui";
-import { ApiError, type Network } from "@/lib/public-api";
+import { ApiError } from "@/lib/public-api";
+import type { Net } from "@/lib/network";
 
 export type Live<T> =
   | { state: "loading"; reload: () => void }
@@ -39,13 +40,17 @@ export function useLive<T>(load: () => Promise<T>, key: string): Live<T> {
   return result.value;
 }
 
-const NETWORK_NOTE: Record<Network, string> = {
+const NETWORK_NOTE: Record<Net, string> = {
   mainnet: "real USDC",
   testnet: "test USDC with no value",
 };
 
-/** Two-way switch between Hedera mainnet and testnet. */
-export function NetworkTabs({ value, onChange, label = "Network" }: { value: Network; onChange: (n: Network) => void; label?: string }) {
+/**
+ * Two-way switch between Hedera mainnet and testnet.
+ * DISABLED (2026-12-06): no longer used. The books and tester pages follow the one app-wide switch in
+ * components/net.tsx (NetworkSwitch). Kept until its removal is confirmed.
+ */
+export function NetworkTabs({ value, onChange, label = "Network" }: { value: Net; onChange: (n: Net) => void; label?: string }) {
   return (
     <div role="group" aria-label={label} className="inline-flex rounded-lg border border-line bg-panel p-0.5 text-sm">
       {(["mainnet", "testnet"] as const).map((n) => (
@@ -66,7 +71,7 @@ export function NetworkTabs({ value, onChange, label = "Network" }: { value: Net
   );
 }
 
-export const networkNote = (n: Network) => NETWORK_NOTE[n];
+export const networkNote = (n: Net) => NETWORK_NOTE[n];
 
 /** What is being loaded, in words, with a quiet pulse. */
 export function Loading({ children }: { children: ReactNode }) {
@@ -79,7 +84,7 @@ export function Loading({ children }: { children: ReactNode }) {
 }
 
 /** The API could not be reached or refused: say which, keep the reader moving, offer a retry. */
-export function ApiDown({ what, network, error, status, onRetry }: { what: string; network: Network; error: string; status: number; onRetry: () => void }) {
+export function ApiDown({ what, network, error, status, onRetry }: { what: string; network: Net; error: string; status: number; onRetry: () => void }) {
   return (
     <div role="alert" className="flex flex-col gap-3 px-4 py-5 text-sm sm:flex-row sm:items-center sm:justify-between">
       <p className="text-mute">

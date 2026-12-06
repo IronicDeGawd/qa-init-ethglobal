@@ -4,7 +4,8 @@ import Link from "next/link";
 import { ButtonLink } from "@/components/ui";
 import { CampaignView } from "@/components/campaign/campaign-view";
 import { Loading, Problem } from "@/components/campaign/page-states";
-import { apiBase, loadCampaign, parseNet, withNet, type CampaignBundle } from "@/lib/developer-api";
+import { loadCampaign, type CampaignBundle } from "@/lib/developer-api";
+import { apiBase, otherNet, parseNet, withNet } from "@/lib/network";
 
 export const metadata: Metadata = { title: "Campaign" };
 
@@ -19,7 +20,7 @@ export default function CampaignPage({ params, searchParams }: PageProps<"/campa
 async function Campaign({ params, searchParams }: Pick<PageProps<"/campaigns/[id]">, "params" | "searchParams">) {
   const { id } = await params;
   const net = parseNet((await searchParams).net);
-  const other = net === "mainnet" ? "testnet" : "mainnet";
+  const other = otherNet(net);
 
   let bundle: CampaignBundle | null;
   try {
@@ -39,9 +40,9 @@ async function Campaign({ params, searchParams }: Pick<PageProps<"/campaigns/[id
         net={net}
         action={<ButtonLink href={withNet(`/campaigns/${encodeURIComponent(id)}`, other)}>Look on {other}</ButtonLink>}
       >
-        Campaigns live on one network. If you created it on {other}, switch the network at the top right. Want to see what a campaign page
+        Campaigns live on one network. If you created it on {other}, switch the network at the top. Want to see what a campaign page
         looks like? Open the{" "}
-        <Link className="text-violet underline-offset-2 hover:underline" href="/campaigns/sample">
+        <Link className="text-violet underline-offset-2 hover:underline" href={withNet("/campaigns/sample", net)}>
           sample campaign
         </Link>
         .

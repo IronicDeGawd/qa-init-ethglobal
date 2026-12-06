@@ -1,24 +1,7 @@
 // Public data for the landing page, the agent books and the tester home: API calls, mirror-node reads, and the
 // plain-language reading of ledger entries. No React and no `@/` imports, so it runs under `node --test`.
-
-export type Network = "mainnet" | "testnet";
-export const NETWORKS: readonly Network[] = ["mainnet", "testnet"];
-
-const DEFAULT_API: Record<Network, string> = {
-  mainnet: "https://api.35-154-253-246.sslip.io",
-  testnet: "https://testnet.35-154-253-246.sslip.io",
-};
-
-// Next.js inlines NEXT_PUBLIC_* only for literal `process.env.NAME` reads, so each one is spelled out.
-export function apiBase(network: Network): string {
-  const fromEnv = network === "mainnet" ? process.env.NEXT_PUBLIC_API_MAINNET : process.env.NEXT_PUBLIC_API_TESTNET;
-  return (fromEnv || DEFAULT_API[network]).replace(/\/$/, "");
-}
-
-export const MIRROR: Record<Network, string> = {
-  mainnet: "https://mainnet-public.mirrornode.hedera.com/api/v1",
-  testnet: "https://testnet.mirrornode.hedera.com/api/v1",
-};
+// The network itself (type, API hosts, mirror node, HashScan) lives in ./network.ts.
+import { apiBase, hashscanUrl, mirrorApi, type Net } from "./network.ts";
 
 // ---------------------------------------------------------------- shapes (as the live API returns them)
 
@@ -33,7 +16,7 @@ export type AgentPnl = {
   byKind: Partial<Record<LedgerKind, { kind: LedgerKind; usd: number; n: number }>>;
 };
 export type AgentInfo = {
-  network: Network;
+  network: Net;
   escrowContractId: string;
   usdcTokenId: string;
   verdictsTopicId: string;
@@ -78,14 +61,14 @@ export async function requestJson<T>(url: string, init?: RequestInit, timeoutMs 
   return body as T;
 }
 
-const api = <T>(network: Network, path: string, init?: RequestInit) => requestJson<T>(`${apiBase(network)}${path}`, init);
+const api = <T>(network: Net, path: string, init?: RequestInit) => requestJson<T>(`${apiBase(network)}${path}`, init);
 
-export const getAgent = (n: Network) => api<AgentInfo>(n, "/api/agent");
-export const getPnl = (n: Network) => api<AgentPnl>(n, "/api/agent/pnl");
-export const getLedger = (n: Network) => api<LedgerEntry[]>(n, "/api/ledger");
-export const getCampaigns = (n: Network) => api<Campaign[]>(n, "/api/campaigns");
-export const getTester = (n: Network, id: string) => api<TesterProfile>(n, `/api/testers/${encodeURIComponent(id)}`);
-export const registerTester = (n: Network, hederaAccountId: string, evmAddress: string) =>
+export const getAgent = (n: Net) => api<AgentInfo>(n, "/api/agent");
+export const getPnl = (n: Net) => api<AgentPnl>(n, "/api/agent/pnl");
+export const getLedger = (n: Net) => api<LedgerEntry[]>(n, "/api/ledger");
+export const getCampaigns = (n: Net) => api<Campaign[]>(n, "/api/campaigns");
+export const getTester = (n: Net, id: string) => api<TesterProfile>(n, `/api/testers/${encodeURIComponent(id)}`);
+export const registerTester = (n: Net, hederaAccountId: string, evmAddress: string) =>
   api<{ id: string; testerKey?: string }>(n, "/api/testers", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -93,9 +76,9 @@ export const registerTester = (n: Network, hederaAccountId: string, evmAddress: 
   });
 
 /** The EVM address the escrow sees for a Hedera account, from the public mirror node. */
-export async function lookupEvmAddress(network: Network, accountId: string): Promise<string> {
+export async function lookupEvmAddress(network: Net, accountId: string): Promise<string> {
   try {
-    const a = await requestJson<{ evm_address?: string }>(`${MIRROR[network]}/accounts/${encodeURIComponent(accountId)}?transactions=false`);
+    const a = await requestJson<{ evm_address?: string }>(`${mirrorApi(network)}/accounts/${encodeURIComponent(accountId)}?transactions=false`);
     if (!a.evm_address) throw new ApiError("the mirror node has no EVM address for this account", 404);
     return a.evm_address.toLowerCase();
   } catch (e) {
@@ -113,9 +96,9 @@ export function bondsCallData(evmAddress: string): string {
 }
 
 /** The tester's bond held by the escrow, in USDC, read on-chain through the mirror node. */
-export async function readBondUsdc(network: Network, escrowContractId: string, evmAddress: string): Promise<number> {
-  const c = await requestJson<{ evm_address: string }>(`${MIRROR[network]}/contracts/${encodeURIComponent(escrowContractId)}`);
-  const r = await requestJson<{ result: string }>(`${MIRROR[network]}/contracts/call`, {
+export async function readBondUsdc(network: Net, escrowContractId: string, evmAddress: string): Promise<number> {
+  const c = await requestJson<{ evm_address: string }>(`${mirrorApi(network)}/contracts/${encodeURIComponent(escrowContractId)}`);
+  const r = await requestJson<{ result: string }>(`${mirrorApi(network)}/contracts/call`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ to: c.evm_address, data: bondsCallData(evmAddress), block: "latest" }),
@@ -170,10 +153,9 @@ export function fmtUsd(n: number, opts: { sign?: boolean } = {}): string {
 export const fmtUsdc = (n: number) => `${n.toFixed(2)} USDC`;
 
 /** HashScan link for a Hedera transaction id such as `0.0.123@1796474031.394861201`. */
-export function hashscanTxUrl(network: Network, txId: string): string {
+export function hashscanTxUrl(network: Net, txId: string): string {
   const m = /^(\d+\.\d+\.\d+)@(\d+)\.(\d+)$/.exec(txId.trim());
-  const id = m ? `${m[1]}-${m[2]}-${m[3]}` : txId.trim();
-  return `https://hashscan.io/${network}/transaction/${encodeURIComponent(id)}`;
+  return hashscanUrl(network, "transaction", m ? `${m[1]}-${m[2]}-${m[3]}` : txId);
 }
 
 /** "41 min", "22 h", "3 days"; "ended" once past. */
@@ -246,7 +228,7 @@ export const KIND_INFO: Record<LedgerKind, { label: string; group: KindGroup; ex
 };
 
 /** One sentence for the top of the books. */
-export function booksSentence(pnl: AgentPnl, network: Network): string {
+export function booksSentence(pnl: AgentPnl, network: Net): string {
   const where = network === "mainnet" ? "Hedera mainnet" : "Hedera testnet";
   const result = pnl.profitUsd >= 0 ? `a profit of ${fmtUsd(pnl.profitUsd)}` : `a loss of ${fmtUsd(-pnl.profitUsd)}`;
   return `The agent has earned ${fmtUsd(pnl.revenueUsd)} and spent ${fmtUsd(pnl.costsUsd)} on ${where}, ${result}.`;

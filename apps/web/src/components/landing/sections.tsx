@@ -1,29 +1,36 @@
 // Static sections of the landing page. Written for someone who has never heard of qa-init.
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { ButtonLink, HashScanLink } from "@/components/ui";
+import { EscrowLink, NetLink, NetMeaning, NetworkSwitch } from "@/components/net";
 
 export function LandingNav() {
   return (
-    <nav aria-label="Main" className="flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 py-3 text-sm text-mute">
-      <Link href="/" className="text-[15px] font-semibold text-text">
-        qa-init
-      </Link>
-      <a href="#how" className="hidden hover:text-text md:inline">
-        How it works
-      </a>
-      <a href="#pricing" className="hidden hover:text-text md:inline">
-        Pricing
-      </a>
-      <Link href="/books" className="hidden hover:text-text sm:inline">
-        Agent books
-      </Link>
-      <span className="flex-1" />
-      <Link href="/test" className="hidden hover:text-text sm:inline">
-        Test and earn
-      </Link>
-      <ButtonLink href="/campaigns/new">Start a campaign</ButtonLink>
-    </nav>
+    <>
+      <nav aria-label="Main" className="flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 py-3 text-sm text-mute">
+        <NetLink href="/" className="text-[15px] font-semibold text-text">
+          qa-init
+        </NetLink>
+        <a href="#how" className="hidden hover:text-text md:inline">
+          How it works
+        </a>
+        <a href="#pricing" className="hidden hover:text-text md:inline">
+          Pricing
+        </a>
+        <NetLink href="/books" className="hidden hover:text-text sm:inline">
+          Agent books
+        </NetLink>
+        <span className="flex-1" />
+        <NetLink href="/test" className="hidden hover:text-text sm:inline">
+          Test and earn
+        </NetLink>
+        <NetLink look="primary" href="/campaigns/new">
+          Start a campaign
+        </NetLink>
+      </nav>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-y border-line py-2.5">
+        <NetworkSwitch />
+        <NetMeaning />
+      </div>
+    </>
   );
 }
 
@@ -33,9 +40,9 @@ function EntryCard({ who, title, body, href, cta, look }: { who: string; title: 
       <span className="text-[13px] text-violet">{who}</span>
       <b className="text-[17px] font-medium">{title}</b>
       <p className="flex-1 text-sm text-mute">{body}</p>
-      <ButtonLink href={href} look={look} className="mt-2 self-start">
+      <NetLink href={href} look={look} className="mt-2 self-start">
         {cta}
-      </ButtonLink>
+      </NetLink>
     </div>
   );
 }
@@ -147,9 +154,9 @@ export function TwoWaysToEarn() {
           </p>
         </div>
       </div>
-      <ButtonLink href="/test" look="quiet" className="mt-5">
+      <NetLink href="/test" look="quiet" className="mt-5">
         See open campaigns and register
-      </ButtonLink>
+      </NetLink>
     </section>
   );
 }
@@ -215,12 +222,10 @@ export function LandingFooter() {
     <footer className="mt-20 flex flex-wrap justify-between gap-5 border-t border-line pt-7 pb-12 text-sm text-mute">
       <span>qa-init, built for ETHGlobal Agentic Markets</span>
       <span className="flex flex-wrap gap-5">
-        <Link href="/books" className="text-violet underline-offset-2 hover:underline">
+        <NetLink href="/books" className="text-violet underline-offset-2 hover:underline">
           Agent books
-        </Link>
-        <HashScanLink network="mainnet" kind="contract" id="0.0.10978020">
-          Mainnet escrow 0.0.10978020 on HashScan
-        </HashScanLink>
+        </NetLink>
+        <EscrowLink />
       </span>
     </footer>
   );

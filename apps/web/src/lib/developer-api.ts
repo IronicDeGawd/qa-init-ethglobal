@@ -1,35 +1,6 @@
-// Developer side of the dashboard: which network, where its API lives, and plain readings of campaign data.
-// Kept free of React so it can be unit-tested with `node --test`.
-
-export type Net = "testnet" | "mainnet";
-
-export const NETS: readonly Net[] = ["testnet", "mainnet"];
-
-/** Anything that is not exactly "mainnet" means testnet, so a stray or missing `?net=` never touches real money. */
-export function parseNet(value: unknown): Net {
-  const v = Array.isArray(value) ? value[0] : value;
-  return v === "mainnet" ? "mainnet" : "testnet";
-}
-
-const DEFAULT_API: Record<Net, string> = {
-  testnet: "https://testnet.35-154-253-246.sslip.io",
-  mainnet: "https://api.35-154-253-246.sslip.io",
-};
-
-export function apiBase(net: Net): string {
-  const fromEnv = net === "mainnet" ? process.env.NEXT_PUBLIC_API_MAINNET : process.env.NEXT_PUBLIC_API_TESTNET;
-  return (fromEnv || DEFAULT_API[net]).replace(/\/$/, "");
-}
-
-/** Adds `?net=mainnet` to an in-app link. Testnet is the default and stays out of the URL. */
-export function withNet(href: string, net: Net): string {
-  const [path, query = ""] = href.split("?");
-  const params = new URLSearchParams(query);
-  if (net === "mainnet") params.set("net", "mainnet");
-  else params.delete("net");
-  const qs = params.toString();
-  return qs ? `${path}?${qs}` : path;
-}
+// Developer side of the dashboard: plain readings of campaign data and the calls behind them. The network itself
+// (type, default, API hosts, links) lives in ./network.ts. Kept free of React so it can be unit-tested with `node --test`.
+import { apiBase, NET_INFO, type Net } from "./network.ts";
 
 // ---------------------------------------------------------------- API shapes (mirror packages/types and apps/api)
 
@@ -404,21 +375,18 @@ export function readInstallCheck(status: number | null, body: string, location?:
 
 // ---------------------------------------------------------------- new campaign: wallet calls (Hedera EVM)
 
+const evm = (net: Net, rpcUrl: string) => ({
+  chainId: `0x${NET_INFO[net].chainId.toString(16)}`,
+  chainName: `Hedera ${NET_INFO[net].label}`,
+  rpcUrl,
+  mirror: NET_INFO[net].mirror,
+  explorer: NET_INFO[net].hashscan,
+});
+
+/** What a browser wallet needs to switch to Hedera's EVM network: chain 296 (0x128) on testnet, 295 (0x127) on mainnet. */
 export const HEDERA_EVM: Record<Net, { chainId: string; chainName: string; rpcUrl: string; mirror: string; explorer: string }> = {
-  testnet: {
-    chainId: "0x128",
-    chainName: "Hedera Testnet",
-    rpcUrl: "https://testnet.hashio.io/api",
-    mirror: "https://testnet.mirrornode.hedera.com",
-    explorer: "https://hashscan.io/testnet",
-  },
-  mainnet: {
-    chainId: "0x127",
-    chainName: "Hedera Mainnet",
-    rpcUrl: "https://mainnet.hashio.io/api",
-    mirror: "https://mainnet-public.mirrornode.hedera.com",
-    explorer: "https://hashscan.io/mainnet",
-  },
+  testnet: evm("testnet", "https://testnet.hashio.io/api"),
+  mainnet: evm("mainnet", "https://mainnet.hashio.io/api"),
 };
 
 /** The EVM address Hedera gives every entity id (0.0.N becomes 0x000...N in hex). */
