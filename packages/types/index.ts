@@ -57,7 +57,19 @@ export type BugReport = {
   reviewedBy?: 'agent' | 'developer';
   payoutTx?: string; // Hedera transaction id
   hcsSeq?: number; // sequence number on the verdicts topic
+  moneyError?: string; // a fee, payout, slash or HCS record failed after the verdict; needs an operator
+  // What really moved, written by the agent. null = still pending, or a report older than these fields.
+  paidUsdc: number | null; // paid to the tester for this report (a capped payout shows the capped amount; 0 when unpaid)
+  feeChargedUsdc: number | null; // report fee charged to the campaign for this report (0 when none)
 };
+
+/** GET /api/testers/:id/reports: newest first, at most 100. 404 { error } for an unknown tester. */
+export type TesterReport = BugReport & { campaignId: string; appUrl: string };
+export type TesterReportsRes = TesterReport[];
+
+/** GET /api/campaigns?developer=0.0.x: only campaigns funded by that Hedera account (exact match). Without it, all. */
+export type CampaignListQuery = { developer?: string };
+export type CampaignListRes = Campaign[];
 
 export type LedgerEntry = {
   at: string;

@@ -13,6 +13,12 @@ export function h(tag, attrs = {}, ...children) {
   return el;
 }
 
+/** The mono index line on top of each panel, e.g. "[QA-INIT] → TESTER SESSION". Decorative: hidden from screen readers. */
+export function strip(where, end) {
+  return h('div', { class: 'strip', 'aria-hidden': 'true' },
+    h('span', {}, h('b', {}, '[QA-INIT]'), ` → ${where}`), end ? h('span', { class: 'end' }, end) : null);
+}
+
 export const HOST_ID = 'qa-init-root';
 
 /**

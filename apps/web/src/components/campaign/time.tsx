@@ -18,10 +18,10 @@ export function useNow(): number | null {
 export const formatWhen = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-/** "ends in 41 min" or "ended 5 Dec, 15:33". */
-export function EndsAt({ iso }: { iso: string }) {
+/** "ends in 41 min" or "ended 5 Dec, 15:33"; with `bareEnded`, just "5 Dec, 15:33" once ended (after an "Ended" label). */
+export function EndsAt({ iso, bareEnded }: { iso: string; bareEnded?: boolean }) {
   const now = useNow();
   if (now == null) return null;
   const at = new Date(iso).getTime();
-  return <>{at > now ? `ends in ${durationText(at - now)}` : `ended ${formatWhen(iso)}`}</>;
+  return <>{at > now ? `ends in ${durationText(at - now)}` : `${bareEnded ? "" : "ended "}${formatWhen(iso)}`}</>;
 }

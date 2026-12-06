@@ -109,7 +109,14 @@ A developer pays $2.25 for a verified $2 bug: $2.00 to the tester, $0.25 to the 
 - **The agent's key is all-powerful in the contract.** It can pay any address from any campaign's budget.
 - **Tester registration is first come, first served.** The API does not yet check that the caller controls the
   Hedera account they register.
-- **The bot check uses Cloudflare's test key** until real Turnstile keys are set.
+- **Campaign registration is first come, first served too.** The API checks that a campaign was funded on-chain by
+  the account named in the request, but not that the caller controls that account. Someone who registers a funded
+  campaign before its owner gets its developer key. The fix is a wallet signature at registration.
+- **The bot check uses Cloudflare's test keys** on the live demo, so starting a session can be scripted. BotD is
+  reported by the browser and is not a gate either. Real Turnstile keys close this.
+- **Agent profit on the books page nets two accounts.** Fees and slashes land in the fee treasury account; costs
+  are paid from the agent's own account. Claude calls paid to the LLM treasury are transfers between the team's
+  accounts, shown as a cost of the agent.
 - **Not yet tried with a real wallet:** funding a campaign from the web app's form and the developer's pay / reject
   buttons. Campaigns so far were funded by scripts.
 - **The `npx qa-init` installer is not built** and the package is not on npm; the demo shop installs it from this

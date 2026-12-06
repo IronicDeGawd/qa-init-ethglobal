@@ -17,6 +17,20 @@ export const one = async (text, params) => (await pool.query(text, params)).rows
 export const newId = (prefix) => `${prefix}_${crypto.randomBytes(8).toString('hex')}`;
 export const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
+/** Run fn(client) in one transaction: committed when it returns, rolled back when it throws. */
+export async function withTx(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const out = await fn(client);
+    await client.query('COMMIT');
+    return out;
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally { client.release(); }
+}
+
 export async function enqueue(kind, payload) {
   return one('INSERT INTO jobs (kind, payload) VALUES ($1, $2) RETURNING id', [kind, payload]);
 }

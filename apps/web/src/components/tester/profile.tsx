@@ -1,6 +1,19 @@
 "use client";
-// The registered tester: id and key on this device, earnings, and the bond read on-chain from the escrow.
+// The registered tester: id and key on this device, earnings, the bond read on-chain from the escrow, and staking it.
+import { useEffect, useState } from "react";
 import { Button, Card, HashScanLink, Mono, Stat } from "@/components/ui";
+import { idle, StepRow, type Step } from "@/components/campaign/step-row";
+import { accountIdFor, connectWallet, getWallet, readCall, sendAndWait, walletErrorText } from "@/components/campaign/wallet";
+import {
+  BOND_GAS,
+  encodeAllowance,
+  encodeApprove,
+  encodeBalanceOf,
+  encodeStakeBond,
+  longZeroAddress,
+  stakeAccountProblem,
+  toMicroUsdc,
+} from "@/lib/developer-api";
 import { ApiDown, Loading, useLive } from "@/components/books/live";
 import {
   bondStatus,
@@ -12,7 +25,7 @@ import {
   type AgentInfo,
   type TesterProfile,
 } from "@/lib/public-api";
-import { hashscanUrl, type Net } from "@/lib/network";
+import { hashscanUrl, NET_INFO, type Net } from "@/lib/network";
 import type { SavedTester } from "@/lib/tester-store";
 import { CopyButton } from "./copy-button";
 
@@ -83,7 +96,7 @@ export function TesterProfilePanel({ network, saved, onForget }: { network: Net;
       <div className="flex flex-col gap-3 border-t border-line px-4 py-4 text-sm">
         <p className={status.canTest ? "text-ok" : "text-wait"}>{status.sentence}</p>
         {!bond.onChain ? <p className="text-[13px] text-dim">The bond could not be read on-chain ({bond.why}), so this is the API&apos;s copy.</p> : null}
-        {!status.canTest ? <StakeHelp network={network} agent={agent} /> : null}
+        {!status.canTest ? <StakeBond network={network} agent={agent} testerAccountId={profile.hederaAccountId} onStaked={data.reload} /> : null}
         {!saved.key ? (
           <p className="text-wait">
             Sessions need your tester key, and this device does not have it. If you saved it when you registered, add it with &quot;Use a
@@ -100,14 +113,112 @@ export function TesterProfilePanel({ network, saved, onForget }: { network: Net;
   );
 }
 
+/** Stake the bond from a browser wallet: connect (on the tester's own account), allow the escrow, stake. */
+function StakeBond({ network, agent, testerAccountId, onStaked }: { network: Net; agent: AgentInfo; testerAccountId: string; onStaked: () => void }) {
+  const [hasWallet, setHasWallet] = useState<boolean | null>(null);
+  const [evm, setEvm] = useState<string | null>(null);
+  const [steps, setSteps] = useState<Record<"connect" | "approve" | "stake", Step>>({ connect: idle, approve: idle, stake: idle });
+  const setStep = (k: keyof typeof steps, s: Step) => setSteps((all) => ({ ...all, [k]: s }));
+  const amount = toMicroUsdc(agent.fees.bondUsdc);
+  const bondText = fmtUsdc(agent.fees.bondUsdc);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setHasWallet(getWallet() !== null);
+  }, []);
+
+  const connect = async () => {
+    const w = getWallet();
+    if (!w) return;
+    setStep("connect", { state: "working", note: "Waiting for your wallet." });
+    try {
+      const address = await connectWallet(w, network);
+      const problem = stakeAccountProblem(await accountIdFor(network, address), testerAccountId);
+      setEvm(problem ? null : address);
+      setStep("connect", problem ? { state: "failed", note: problem } : { state: "done" });
+    } catch (e) {
+      setStep("connect", { state: "failed", note: walletErrorText(e) });
+    }
+  };
+
+  const approve = async () => {
+    const w = getWallet();
+    if (!w || !evm) return;
+    const token = longZeroAddress(agent.usdcTokenId);
+    const escrow = longZeroAddress(agent.escrowContractId);
+    setStep("approve", { state: "working", note: "Checking your USDC balance." });
+    try {
+      const balance = await readCall(w, token, encodeBalanceOf(evm));
+      if (balance < amount) {
+        setStep("approve", { state: "failed", note: `Your wallet holds ${(Number(balance) / 1e6).toFixed(2)} USDC; the bond needs ${agent.fees.bondUsdc.toFixed(2)}.` });
+        return;
+      }
+      if ((await readCall(w, token, encodeAllowance(evm, escrow))) >= amount) {
+        setStep("approve", { state: "done", note: "The escrow is already allowed to take this amount." });
+        return;
+      }
+      setStep("approve", { state: "working", note: "Confirm in your wallet, then wait a few seconds for Hedera." });
+      const { hash } = await sendAndWait(w, evm, token, encodeApprove(escrow, amount), BOND_GAS);
+      setStep("approve", { state: "done", tx: hash });
+    } catch (e) {
+      setStep("approve", { state: "failed", note: e instanceof Error && !("code" in e) ? e.message : walletErrorText(e) });
+    }
+  };
+
+  const stake = async () => {
+    const w = getWallet();
+    if (!w || !evm) return;
+    setStep("stake", { state: "working", note: "Confirm in your wallet, then wait a few seconds for Hedera." });
+    try {
+      const { hash } = await sendAndWait(w, evm, longZeroAddress(agent.escrowContractId), encodeStakeBond(amount), BOND_GAS);
+      setStep("stake", { state: "done", tx: hash, note: `The escrow holds your ${bondText} bond. Reading it back now.` });
+      onStaked();
+    } catch (e) {
+      setStep("stake", { state: "failed", note: e instanceof Error && !("code" in e) ? e.message : walletErrorText(e) });
+    }
+  };
+
+  return (
+    <div className="overflow-hidden rounded-lg border border-line bg-raise">
+      <p className="border-b border-line px-4 py-3 text-mute sm:px-5">
+        <b className="font-medium text-text">Stake the {bondText} bond from your wallet.</b> You need a browser wallet such as MetaMask on
+        account <span className="font-mono text-text">{testerAccountId}</span>, with {bondText} and a little HBAR for network fees; the wallet
+        shows the exact fee before you sign.
+        {network === "testnet" ? " On testnet the bond uses qa-init's test USDC, which has no value; ask the qa-init team for some." : " On mainnet this is real USDC."}
+      </p>
+      {hasWallet === false ? (
+        <p className="border-b border-line px-4 py-3 text-wait sm:px-5">
+          No browser wallet found. Install MetaMask (or another wallet that supports Hedera&apos;s EVM network), then reload this page, or
+          use the manual steps below. HashPack is not supported here yet.
+        </p>
+      ) : null}
+      <StepRow n={1} title="Connect your wallet" step={steps.connect} net={network}
+        hint={evm ? `Connected ${evm}, Hedera account ${testerAccountId}.` : `Switches your wallet to Hedera ${NET_INFO[network].label}, chain id ${NET_INFO[network].chainId}.`}
+        action={<Button look={steps.connect.state === "done" ? "quiet" : "primary"} onClick={connect} disabled={!hasWallet || steps.connect.state === "working"}>{steps.connect.state === "done" ? "Connected" : "Connect wallet"}</Button>}
+      />
+      <StepRow n={2} title={`Allow the escrow to take ${bondText}`} step={steps.approve} net={network}
+        hint="A permission only: nothing moves yet."
+        action={<Button look={steps.approve.state === "done" ? "quiet" : "primary"} onClick={approve} disabled={steps.connect.state !== "done" || steps.approve.state === "working" || steps.approve.state === "done"}>{steps.approve.state === "done" ? "Allowed" : "Allow"}</Button>}
+      />
+      <StepRow n={3} title="Stake the bond in the escrow" step={steps.stake} net={network}
+        hint={`Moves ${bondText} into the escrow as your bond. Withdraw what is left at any time.`}
+        action={<Button onClick={stake} disabled={steps.approve.state !== "done" || steps.stake.state === "working" || steps.stake.state === "done"}>{steps.stake.state === "done" ? "Staked" : `Stake ${bondText}`}</Button>}
+      />
+      <details className="border-t border-line px-4 py-3 text-mute sm:px-5">
+        <summary className="cursor-pointer text-violet">Stake another way</summary>
+        <div className="pt-2">
+          <StakeHelp network={network} agent={agent} />
+        </div>
+      </details>
+    </div>
+  );
+}
+
 function StakeHelp({ network, agent }: { network: Net; agent: AgentInfo }) {
   const micro = Math.round(agent.fees.bondUsdc * 1e6);
   return (
-    <div className="rounded-lg border border-line bg-raise px-4 py-3 text-mute">
-      <p>
-        <b className="font-medium text-text">Staking from this page is not wired yet.</b> Until it is, stake from your Hedera wallet in
-        two contract calls:
-      </p>
+    <div className="text-mute">
+      <p>From any Hedera wallet that can call contracts, in two calls:</p>
       <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5">
         <li>
           Allow the escrow <HashScanLink network={network} kind="contract" id={agent.escrowContractId} /> to spend{" "}

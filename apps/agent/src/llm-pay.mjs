@@ -45,6 +45,27 @@ export function worstPaidUsd(caps, perTinybar) {
   return Math.max(0, ...Object.entries(caps).map(([asset, cap]) => (asset === HBAR ? Number(cap) * perTinybar : Number(cap) / 1e6)));
 }
 
+/** The record of one call paid to the treasury, in the shape ledgerRows books (also used when no answer came back). */
+export function treasuryCall({ payment, costUsd, model }) {
+  return { model, costUsd, paidUsd: costUsd, txId: payment.txId, asset: payment.requirement.asset,
+    amount: payment.requirement.amount, payTo: payment.seller };
+}
+
+/**
+ * The error for a call the treasury settled but did not answer. It carries the paid call as e.paidCall so the
+ * worker books the payment before failing the job.
+ */
+export function paidButUnanswered(status, call) {
+  const e = new Error(`LLM treasury was paid (${call.txId}) but sent no answer (HTTP ${status})`);
+  e.paidCall = call;
+  return e;
+}
+
+/** Local spend file for one network (the testnet and mainnet agents must not share one cap). */
+export function spendFileName(network) {
+  return `llm-spend-${network === 'mainnet' ? 'mainnet' : 'testnet'}.json`;
+}
+
 /** Why a treasury call produced no paid answer, in plain words. */
 export function treasuryRefusal(status, body, payment) {
   const said = body?.error ? `: ${String(body.error).slice(0, 300)}` : '';

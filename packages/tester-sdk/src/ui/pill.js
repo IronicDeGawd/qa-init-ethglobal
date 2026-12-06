@@ -1,5 +1,5 @@
 // The floating pill shown while a tester session is active, and the report dialog it opens.
-import { h, getHost, trapFocus } from './dom.js';
+import { h, getHost, trapFocus, strip } from './dom.js';
 import { formatElapsed, reportsLeft, MAX_REPORTS } from '../core/session.js';
 
 /**
@@ -27,7 +27,7 @@ export function mountPill({ getSession, onEnd, onReport }) {
       pill.replaceChildren(h('span', { class: 'state', role: 'status' }, 'Ending session'));
       await onEnd();
     } }, 'End session');
-    pill.replaceChildren(h('span', { class: 'state' }, 'End this session?'), end, keep);
+    pill.replaceChildren(h('span', { class: 'state ask' }, 'End this session?'), end, keep);
     keep.focus();
   }
 
@@ -58,17 +58,20 @@ export function mountPill({ getSession, onEnd, onReport }) {
     const send = h('button', { class: 'btn grow', type: 'submit', disabled: left === 0 }, 'Send to the agent');
     const cancel = h('button', { class: 'btn q', type: 'button', onclick: () => close() }, 'Cancel');
     const hint = left === 0
-      ? h('span', { class: 'hint' }, `You have used all ${MAX_REPORTS} reports for this session. End it and start a new one to report more.`)
-      : h('span', { class: 'hint' }, 'The agent repeats your recorded steps in its own browser. If it cannot see the bug, 0.10 USDC is taken from your bond (slashed). ',
+      ? h('p', { class: 'hint warn' }, `You have used all ${MAX_REPORTS} reports for this session. End it and start a new one to report more.`)
+      : h('p', { class: 'hint' }, 'The agent repeats your recorded steps in its own browser. ',
+        h('span', { class: 'warn' }, 'If it cannot see the bug, 0.10 USDC is taken from your bond (slashed). '),
         h('strong', {}, `${left} of ${MAX_REPORTS} reports left`), ' in this session.');
 
     const form = h('form', { class: 'surf', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'qa-r-head', novalidate: true },
-      h('h2', { id: 'qa-r-head' }, 'Report a bug'),
-      h('label', { for: 'qa-r-title' }, 'What broke, in one line', title),
-      h('label', { for: 'qa-r-expected' }, 'What you expected', expected),
-      h('label', { for: 'qa-r-actual' }, 'What happened instead', actual),
-      hint, err,
-      h('div', { class: 'row' }, send, cancel));
+      strip('Report bug', `${left}/${MAX_REPORTS} left`),
+      h('div', { class: 'body' },
+        h('h2', { id: 'qa-r-head' }, 'Report a bug'),
+        h('label', { for: 'qa-r-title' }, 'What broke, in one line', title),
+        h('label', { for: 'qa-r-expected' }, 'What you expected', expected),
+        h('label', { for: 'qa-r-actual' }, 'What happened instead', actual),
+        h('div', { class: 'note' }, hint), err,
+        h('div', { class: 'row' }, send, cancel)));
     const scrim = h('div', { class: 'scrim', onclick: (e) => { if (e.target === scrim) close(); } }, form);
     root.append(scrim);
     const untrap = trapFocus(shadow, form, () => close());
@@ -100,11 +103,14 @@ export function mountPill({ getSession, onEnd, onReport }) {
         return;
       }
       const done = h('button', { class: 'btn', type: 'button', onclick: () => close() }, 'Close');
+      const nowLeft = reportsLeft(getSession() || s);
       form.replaceChildren(
-        h('h2', { id: 'qa-r-head' }, 'Report sent'),
-        h('p', { class: 'good', role: 'status' }, 'The agent is repeating your recorded steps now.'),
-        h('p', {}, `If it sees the bug, you are paid from the campaign; if it cannot, 0.10 USDC of your bond is slashed. The result shows on your tester page. ${reportsLeft(getSession() || s)} of ${MAX_REPORTS} reports left.`),
-        h('div', { class: 'row' }, done));
+        strip('Report sent', `${nowLeft}/${MAX_REPORTS} left`),
+        h('div', { class: 'body' },
+          h('h2', { id: 'qa-r-head' }, 'Report sent'),
+          h('p', { class: 'good', role: 'status' }, 'The agent is repeating your recorded steps now.'),
+          h('p', {}, `If it sees the bug, you are paid from the campaign; if it cannot, 0.10 USDC of your bond is slashed. The result shows on your tester page. ${nowLeft} of ${MAX_REPORTS} reports left.`),
+          h('div', { class: 'row' }, done)));
       done.focus();
     });
   }

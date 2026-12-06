@@ -1,6 +1,7 @@
 // Developer side of the dashboard: plain readings of campaign data and the calls behind them. The network itself
 // (type, default, API hosts, links) lives in ./network.ts. Kept free of React so it can be unit-tested with `node --test`.
 import { apiBase, NET_INFO, type Net } from "./network.ts";
+import { groupReports, type ReportLike } from "./reports.ts";
 
 // ---------------------------------------------------------------- API shapes (mirror packages/types and apps/api)
 
@@ -16,6 +17,8 @@ export type Campaign = {
   payouts: { session: number; bug: Record<Severity, number> };
   endsAt: string;
   chainCampaignId: number;
+  /** The Hedera account that funded the campaign. Newer API only. */
+  developerAccountId?: string;
 };
 
 export type ReplayStep = { action: string; selector?: string; url?: string; value?: string };
@@ -48,6 +51,12 @@ export type Report = {
   payoutTx?: string;
   hcsSeq?: number;
   moneyError?: string;
+  /** What the tester was really paid. Newer API only; older reports fall back to the reason text and the payout table. */
+  paidUsdc?: number;
+  /** The report fee really charged, 0 when none. Newer API only. */
+  feeChargedUsdc?: number;
+  /** When the report was sent, if the API says. */
+  createdAt?: string;
 };
 
 export type Session = {
@@ -79,10 +88,76 @@ export const DEFAULT_FEES: AgentInfo["fees"] = { payoutFeeRate: 0.1, reportFeeUs
 /** A session needs this many recorded events before the agent reviews it for the session reward (apps/api). */
 export const MIN_EVENTS_FOR_SESSION_REVIEW = 20;
 
-/** What a report paid the tester, worked out from the campaign's payout table. Nothing unless a payout went through. */
-export function reportPaidUsdc(c: Pick<Campaign, "payouts">, r: Pick<Report, "verdict" | "severity" | "payoutTx">): number {
+/** The amount in the agent's note "budget low: paid 0.863636 of 3 USDC", or null when the payout was not capped. */
+export function cappedPaidUsdc(reason: string | undefined): number | null {
+  const m = /budget low: paid (\d+(?:\.\d+)?) of/.exec(reason ?? "");
+  return m ? Number(m[1]) : null;
+}
+
+/** What the payout table says a report's severity is worth; 0 unless it was reproduced. */
+export function reportTableUsdc(c: Pick<Campaign, "payouts">, r: Pick<Report, "verdict" | "severity">): number {
+  return r.verdict === "REPRODUCED" && r.severity ? (c.payouts.bug[r.severity] ?? 0) : 0;
+}
+
+/**
+ * What a report really paid the tester. The API's `paidUsdc` when it has one; otherwise, for older reports, the capped
+ * amount from the agent's "budget low" note, else the payout table. Nothing unless a payout went through.
+ */
+export function reportPaidUsdc(c: Pick<Campaign, "payouts">, r: Pick<Report, "verdict" | "severity" | "payoutTx" | "paidUsdc" | "reason">): number {
+  if (typeof r.paidUsdc === "number" && Number.isFinite(r.paidUsdc)) return Math.max(r.paidUsdc, 0);
   if (r.verdict !== "REPRODUCED" || !r.payoutTx || !r.severity) return 0;
-  return c.payouts.bug[r.severity] ?? 0;
+  return cappedPaidUsdc(r.reason) ?? reportTableUsdc(c, r);
+}
+
+/**
+ * The report fee really charged for a report. The API's `feeChargedUsdc` when it has one. For older reports: the agent
+ * charges the fee once its replay has run, whatever the verdict, so it was charged unless the reason says "No fee
+ * charged", the money error says the report fee failed, or there is no evidence (the replay never ran).
+ */
+export function reportFeeUsdc(
+  r: Pick<Report, "verdict" | "reason" | "moneyError" | "evidence" | "feeChargedUsdc">,
+  feeUsdc: number = DEFAULT_FEES.reportFeeUsdc,
+): number {
+  if (typeof r.feeChargedUsdc === "number" && Number.isFinite(r.feeChargedUsdc)) return Math.max(r.feeChargedUsdc, 0);
+  if (r.verdict === "PENDING" || !r.evidence) return 0;
+  if (/no fee charged/i.test(r.reason ?? "") || /report fee/i.test(r.moneyError ?? "")) return 0;
+  return feeUsdc;
+}
+
+/** The agent checks a report in about a minute; one still unchecked after this long is not going to finish. */
+export const STUCK_AFTER_MS = 15 * 60_000;
+
+/**
+ * True when a report still "being checked" will never get a verdict: its campaign has ended, or it is older than
+ * STUCK_AFTER_MS. The age comes from `createdAt` when the API sends it, else from the end of the report's session (a
+ * report is sent during its session, so it is at least that old). Without either, only the campaign's end counts.
+ */
+export function isStuck(r: Pick<Report, "verdict" | "createdAt">, live: boolean, now: number | null, sessionEndedAt?: string): boolean {
+  if (r.verdict !== "PENDING") return false;
+  if (!live) return true;
+  const since = Date.parse(r.createdAt ?? sessionEndedAt ?? "");
+  return now != null && Number.isFinite(since) && now - since > STUCK_AFTER_MS;
+}
+
+export type ReportContext = { live: boolean; now: number | null; sessions?: readonly Pick<Session, "id" | "endedAt">[] };
+
+/** A report with its money worked out once (paid, payout table, check fee) and whether a pending check is stuck. */
+export type ReadReport = Report & { paidUsdc: number; tableUsdc: number; feeUsdc: number; stuck: boolean };
+
+export function readReport(
+  c: Pick<Campaign, "payouts">,
+  r: Report,
+  fees: Pick<AgentInfo["fees"], "reportFeeUsdc"> = DEFAULT_FEES,
+  ctx: ReportContext = { live: true, now: null },
+): ReadReport {
+  const sessionEnd = ctx.sessions?.find((s) => s.id === r.sessionId)?.endedAt;
+  return {
+    ...r,
+    paidUsdc: reportPaidUsdc(c, r),
+    tableUsdc: reportTableUsdc(c, r),
+    feeUsdc: reportFeeUsdc(r, fees.reportFeeUsdc),
+    stuck: isStuck(r, ctx.live, ctx.now, sessionEnd),
+  };
 }
 
 export function sessionPaidUsdc(c: Pick<Campaign, "payouts">, s: Pick<Session, "verdict" | "payoutTx">): number {
@@ -121,14 +196,15 @@ export function sessionLength(s: Pick<Session, "startedAt" | "endedAt">): string
 }
 
 /** The one sentence at the top of the campaign page. */
-export function statusSentence(c: Pick<Campaign, "status" | "endsAt">, reports: readonly Pick<Report, "verdict" | "reviewedBy">[], now: number): string {
+export function statusSentence(c: Pick<Campaign, "status" | "endsAt">, reports: readonly ReportLike[], now: number): string {
   const live = isLive(c, now);
   const start = live ? "Your campaign is live." : "Your campaign has ended.";
   if (reports.length === 0) {
     return live ? `${start} No bug reports yet. They appear here as soon as a tester sends one.` : `${start} It received no bug reports.`;
   }
-  const needs = reports.filter((r) => r.verdict === "INCONCLUSIVE" && r.reviewedBy !== "developer").length;
-  const checking = reports.filter((r) => r.verdict === "PENDING").length;
+  const groups = groupReports(reports, live);
+  const needs = groups.needsYou.length;
+  const checking = groups.inProgress.filter((r) => r.verdict === "PENDING").length;
   const parts = [`${plural(reports.length, "report")} so far`];
   if (needs) parts.push(`${needs} ${needs === 1 ? "needs" : "need"} your decision`);
   else if (checking) parts.push(`${checking} being checked by the agent`);
@@ -239,15 +315,62 @@ export function sortCampaigns<T extends Pick<Campaign, "status" | "endsAt">>(lis
 }
 
 /** The one sentence at the top of the campaigns list. */
-export function listSentence(list: readonly Pick<Campaign, "status" | "endsAt">[], needsYou: number, now: number, net: Net): string {
-  if (list.length === 0) return `There are no campaigns on ${net} yet.`;
+const runsClause = (testRuns: number) =>
+  testRuns ? ` ${plural(testRuns, "test run")} ${testRuns === 1 ? "is" : "are"} listed separately at the bottom.` : "";
+const waitingClause = (needsYou: number) =>
+  needsYou ? ` ${plural(needsYou, "report")} ${needsYou === 1 ? "is" : "are"} waiting for a developer's decision.` : "";
+
+export function listSentence(list: readonly Pick<Campaign, "status" | "endsAt">[], needsYou: number, now: number, net: Net, testRuns = 0): string {
+  const runs = runsClause(testRuns);
+  if (list.length === 0) return `There are no campaigns on ${net} yet.${runs}`;
   const live = list.filter((c) => isLive(c, now)).length;
   const ended = list.length - live;
   const head =
     live === 0
       ? `No campaign is running on ${net} right now; ${plural(ended, "campaign")} ${ended === 1 ? "has" : "have"} ended.`
       : `${plural(live, "campaign")} ${live === 1 ? "is" : "are"} running on ${net}${ended ? `, ${ended} ended` : ""}.`;
-  return needsYou ? `${head} ${plural(needsYou, "report")} ${needsYou === 1 ? "is" : "are"} waiting for a developer's decision.` : head;
+  return `${head}${waitingClause(needsYou)}${runs}`;
+}
+
+/** A Hedera account id such as 0.0.1234567, trimmed, or null. */
+export function parseAccountId(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const v = input.trim();
+  return /^0\.0\.\d{1,12}$/.test(v) ? v : null;
+}
+
+/**
+ * The campaigns funded by one account, from the answer to `/api/campaigns?developer=`. An API that supports the
+ * parameter filters itself; an older one ignores it and sends every campaign. When the rows say who funded them, filter
+ * on that. When they do not, the answer was filtered only if it is empty or shorter than the full list (`allCount`,
+ * when known); otherwise `filtered` is false and the list is every campaign. (An account that funded every campaign
+ * reads as unfiltered: the two answers cannot be told apart.)
+ */
+export function campaignsOf<T extends Pick<Campaign, "developerAccountId">>(
+  list: readonly T[],
+  account: string,
+  allCount?: number,
+): { list: T[]; filtered: boolean } {
+  if (list.some((c) => typeof c.developerAccountId === "string")) return { list: list.filter((c) => c.developerAccountId === account), filtered: true };
+  const serverFiltered = list.length === 0 || (allCount != null && list.length < allCount);
+  return { list: [...list], filtered: serverFiltered };
+}
+
+/** The one sentence at the top of the campaigns list when it shows a single developer's campaigns. */
+export function mineSentence(
+  account: string,
+  list: readonly Pick<Campaign, "status" | "endsAt">[],
+  needsYou: number,
+  now: number,
+  net: Net,
+  testRuns = 0,
+): string {
+  const runs = runsClause(testRuns);
+  if (list.length === 0) return `No campaign on ${net} was funded by ${account}.${runs}`;
+  const live = list.filter((c) => isLive(c, now)).length;
+  const parts = [live ? `${live} running` : "", list.length - live ? `${list.length - live} ended` : ""].filter(Boolean).join(", ");
+  const what = list.length === 1 ? "the one campaign" : `the ${list.length} campaigns`;
+  return `Showing ${what} funded by ${account} on ${net}: ${parts}.${waitingClause(needsYou)}${runs}`;
 }
 
 // ---------------------------------------------------------------- new campaign: form
@@ -409,7 +532,10 @@ export const SELECTOR = {
   allowance: "0xdd62ed3e", // allowance(address,address)
   balanceOf: "0x70a08231", // balanceOf(address)
   createCampaign: "0x99fd22f1", // createCampaign(uint256,uint64)
+  stakeBond: "0x0f1c6ec6", // stakeBond(uint256), checked with ethers' id() on 2026-12-06
 } as const;
+/** Gas for approve and stakeBond on the escrow (stakeBond pulls USDC through the HTS facade, about 1M is safe). */
+export const BOND_GAS = 1_000_000;
 /** topic0 of CampaignCreated(uint256 indexed id, address indexed developer, uint256, uint64, int64, address). */
 export const CAMPAIGN_CREATED_TOPIC = "0x531b9bb1ff62cb77ca3b180e1f926b37751c269422d407069bf8e94faa1f240c";
 
@@ -417,6 +543,19 @@ export const encodeApprove = (spender: string, amount: bigint) => `${SELECTOR.ap
 export const encodeAllowance = (owner: string, spender: string) => `${SELECTOR.allowance}${word(owner)}${word(spender)}`;
 export const encodeBalanceOf = (owner: string) => `${SELECTOR.balanceOf}${word(owner)}`;
 export const encodeCreateCampaign = (budget: bigint, durationSec: number) => `${SELECTOR.createCampaign}${uint(budget)}${uint(durationSec)}`;
+export const encodeStakeBond = (amount: bigint) => `${SELECTOR.stakeBond}${uint(amount)}`;
+
+/**
+ * Why a connected wallet must not stake for this tester, or null when it may. The escrow keys bonds by the sender's
+ * address, so a bond staked from another account would not count for this tester.
+ */
+export function stakeAccountProblem(walletAccountId: string | null, testerAccountId: string): string | null {
+  if (!walletAccountId) return "Connected, but Hedera does not know this address yet. Send it a little HBAR first so the account exists.";
+  if (walletAccountId !== testerAccountId) {
+    return `Your wallet is on account ${walletAccountId}, but this tester is registered to ${testerAccountId}. Switch to that account in your wallet and connect again; a bond staked from another account would not count.`;
+  }
+  return null;
+}
 
 /** The new campaign's id inside the escrow, read from the CampaignCreated event in the transaction receipt. */
 export function campaignIdFromLogs(logs: readonly { address?: string; topics?: readonly string[] }[], escrow: string): number | null {
@@ -471,7 +610,14 @@ export async function loadCampaign(net: Net, id: string): Promise<CampaignBundle
 /** Turns a failed review call into something the developer can act on. */
 export function reviewErrorText(status: number, apiMessage: string): string {
   if (status === 401) return "That developer key does not belong to this campaign. Check you pasted the whole key.";
-  if (status === 409) return "This report was already decided. Reload the page to see the result.";
+  if (status === 409) {
+    // The API says why: already decided, the campaign is no longer active, or the agent never checked the report.
+    if (!apiMessage || /only unreviewed INCONCLUSIVE/i.test(apiMessage) || /^409\b/.test(apiMessage)) {
+      return "This report was already decided. Reload the page to see the result.";
+    }
+    const s = apiMessage.trim();
+    return `${s.charAt(0).toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? "" : "."} Nothing was paid or charged.`;
+  }
   if (status === 400) return `The API refused the decision: ${apiMessage}.`;
   if (status === 429) return "Too many requests. Wait a minute and try again.";
   return `The decision did not go through (${apiMessage}). Nothing was paid or charged; try again.`;

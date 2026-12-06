@@ -10,6 +10,10 @@ import {
   encodeApprove,
   encodeBalanceOf,
   encodeCreateCampaign,
+  encodeStakeBond,
+  BOND_GAS,
+  SELECTOR,
+  stakeAccountProblem,
   isPrivateAddress,
   longZeroAddress,
   readInstallCheck,
@@ -20,13 +24,22 @@ import {
   appHost,
   HEDERA_EVM,
   listSentence,
+  mineSentence,
+  parseAccountId,
+  campaignsOf,
   sortCampaigns,
   durationText,
   hashscanTxId,
   isLive,
+  isStuck,
+  STUCK_AFTER_MS,
   pairSteps,
   paidToTesters,
   reportPaidUsdc,
+  reportTableUsdc,
+  reportFeeUsdc,
+  readReport,
+  cappedPaidUsdc,
   reviewErrorText,
   sessionLength,
   sessionOutcome,
@@ -64,6 +77,57 @@ test("paidToTesters matches the live testnet run: high bug + reviewed low bug + 
   assert.equal(reportPaidUsdc(campaign, reports[3]), 0);
 });
 
+test("reportPaidUsdc uses what was really paid: the API field, else the budget-low note, else the table", () => {
+  const capped = report({
+    verdict: "REPRODUCED",
+    severity: "high",
+    payoutTx: "x",
+    reason: "Checkout is broken. (budget low: paid 0.863636 of 3 USDC)",
+  });
+  assert.equal(cappedPaidUsdc(capped.reason), 0.863636);
+  assert.equal(cappedPaidUsdc("The agent saw it."), null);
+  assert.equal(reportPaidUsdc(campaign, capped), 0.863636);
+  assert.equal(reportPaidUsdc(campaign, { ...capped, paidUsdc: 0.5 }), 0.5);
+  assert.equal(reportPaidUsdc(campaign, { ...capped, reason: "ok" }), 3);
+  assert.equal(reportPaidUsdc(campaign, report({ verdict: "DUPLICATE", paidUsdc: 0 })), 0);
+  assert.equal(reportTableUsdc(campaign, capped), 3);
+  assert.equal(reportTableUsdc(campaign, report({ verdict: "NOT_REPRODUCED", severity: "high" })), 0);
+  assert.equal(paidToTesters(campaign, [capped], []), 0.863636);
+});
+
+test("reportFeeUsdc: charged once the replay ran, whatever the verdict, unless the agent says otherwise", () => {
+  const ev = { evidence: { runLog: ["ok"] } };
+  assert.equal(reportFeeUsdc(report({ verdict: "DUPLICATE", ...ev })), 0.05);
+  assert.equal(reportFeeUsdc(report({ verdict: "INCONCLUSIVE", ...ev }), 0.07), 0.07);
+  assert.equal(reportFeeUsdc(report({ verdict: "DUPLICATE", ...ev, feeChargedUsdc: 0 })), 0);
+  assert.equal(reportFeeUsdc(report({ verdict: "DUPLICATE", feeChargedUsdc: 0.05 })), 0.05);
+  assert.equal(reportFeeUsdc(report({ verdict: "PENDING", ...ev })), 0);
+  assert.equal(reportFeeUsdc(report({ verdict: "INCONCLUSIVE", reason: "Not verified: campaign budget is used up. No fee charged." })), 0);
+  assert.equal(reportFeeUsdc(report({ verdict: "REPRODUCED", ...ev, moneyError: "report fee: CONTRACT_REVERT_EXECUTED" })), 0);
+  // A developer decision replaces the reason; a report the agent never replayed has no evidence and was never charged.
+  assert.equal(reportFeeUsdc(report({ verdict: "REPRODUCED", reason: "Developer review: REPRODUCED", reviewedBy: "developer" })), 0);
+  const read = readReport(campaign, report({ verdict: "REPRODUCED", severity: "high", payoutTx: "x", ...ev }));
+  assert.deepEqual([read.paidUsdc, read.tableUsdc, read.feeUsdc], [3, 3, 0.05]);
+});
+
+test("isStuck: a pending check on an ended campaign, or older than 15 minutes, will not finish", () => {
+  const pending = report({ verdict: "PENDING" });
+  assert.equal(isStuck(pending, false, NOW_LIVE), true);
+  assert.equal(isStuck(pending, true, NOW_LIVE), false);
+  assert.equal(isStuck(pending, true, null), false);
+  assert.equal(isStuck({ ...pending, createdAt: "2026-12-05T14:44:00Z" }, true, NOW_LIVE), true);
+  assert.equal(isStuck({ ...pending, createdAt: "2026-12-05T14:50:00Z" }, true, NOW_LIVE), false);
+  assert.equal(isStuck(pending, true, NOW_LIVE, "2026-12-05T14:40:00Z"), true);
+  assert.equal(isStuck(pending, true, NOW_LIVE, "2026-12-05T14:59:00Z"), false);
+  assert.equal(isStuck(report({ verdict: "REPRODUCED" }), false, NOW_LIVE), false);
+  assert.equal(STUCK_AFTER_MS, 15 * 60_000);
+  const sessions = [session({ id: "s", endedAt: "2026-12-05T14:00:00Z" })];
+  assert.equal(readReport(campaign, pending, undefined, { live: true, now: NOW_LIVE, sessions }).stuck, true);
+  assert.equal(readReport(campaign, pending).stuck, false);
+  const stuck = readReport(campaign, pending, undefined, { live: false, now: NOW_LIVE });
+  assert.equal(statusSentence(campaign, [stuck], NOW_LIVE), "Your campaign is live. 1 report so far, nothing needs you.");
+});
+
 test("isLive goes by the end time because the API keeps FUNDED until the refund runs", () => {
   assert.equal(isLive(campaign, NOW_LIVE), true);
   assert.equal(isLive(campaign, Date.parse("2026-12-05T16:00:00Z")), false);
@@ -72,8 +136,14 @@ test("isLive goes by the end time because the API keeps FUNDED until the refund 
 
 test("statusSentence leads with what the developer must do", () => {
   assert.equal(
-    statusSentence(campaign, [report({ verdict: "INCONCLUSIVE" }), report({ verdict: "PENDING" }), report({ verdict: "REPRODUCED" })], NOW_LIVE),
+    statusSentence(campaign, [report({ verdict: "INCONCLUSIVE", evidence: {} }), report({ verdict: "PENDING" }), report({ verdict: "REPRODUCED" })], NOW_LIVE),
     "Your campaign is live. 3 reports so far, 1 needs your decision.",
+  );
+  const unchecked = report({ verdict: "INCONCLUSIVE", reason: "Not verified: campaign budget is used up. No fee charged." });
+  assert.equal(statusSentence(campaign, [unchecked], NOW_LIVE), "Your campaign is live. 1 report so far, nothing needs you.");
+  assert.equal(
+    statusSentence(campaign, [report({ verdict: "INCONCLUSIVE", evidence: {} })], Date.parse("2026-12-06T00:00:00Z")),
+    "Your campaign has ended. 1 report so far, nothing needs you.",
   );
   assert.equal(statusSentence(campaign, [report({ verdict: "PENDING" })], NOW_LIVE), "Your campaign is live. 1 report so far, 1 being checked by the agent.");
   assert.equal(
@@ -145,8 +215,33 @@ test("listSentence counts running and ended campaigns and waiting reports", () =
   assert.equal(listSentence([], 0, NOW_LIVE, "mainnet"), "There are no campaigns on mainnet yet.");
   assert.equal(listSentence([campaign, ended, ended], 1, NOW_LIVE, "testnet"), "1 campaign is running on testnet, 2 ended. 1 report is waiting for a developer's decision.");
   assert.equal(listSentence([ended], 0, NOW_LIVE, "testnet"), "No campaign is running on testnet right now; 1 campaign has ended.");
+  assert.equal(listSentence([], 0, NOW_LIVE, "mainnet", 1), "There are no campaigns on mainnet yet. 1 test run is listed separately at the bottom.");
+  assert.equal(
+    listSentence([campaign], 0, NOW_LIVE, "testnet", 15),
+    "1 campaign is running on testnet. 15 test runs are listed separately at the bottom.",
+  );
   assert.equal(appHost("https://shop.example.com/"), "shop.example.com");
   assert.equal(appHost("not a url"), "not a url");
+});
+
+test("My campaigns: account ids, filtering on the funder, and the sentence on top", () => {
+  assert.equal(parseAccountId(" 0.0.1234567 "), "0.0.1234567");
+  for (const bad of ["", "0.0.", "1.0.5", "0x12", "0.0.12a", undefined, ["0.0.1"]]) assert.equal(parseAccountId(bad), null);
+  const mine = { ...campaign, id: "a", developerAccountId: "0.0.5" };
+  const theirs = { ...campaign, id: "b", developerAccountId: "0.0.6" };
+  assert.deepEqual(campaignsOf([mine, theirs], "0.0.5"), { list: [mine], filtered: true });
+  assert.deepEqual(campaignsOf([], "0.0.5"), { list: [], filtered: true });
+  // Rows without the funder: filtered by the API only if shorter than the full list; else it is every campaign.
+  assert.deepEqual(campaignsOf([campaign], "0.0.5"), { list: [campaign], filtered: false });
+  assert.deepEqual(campaignsOf([campaign], "0.0.5", 1), { list: [campaign], filtered: false });
+  assert.deepEqual(campaignsOf([campaign], "0.0.5", 20), { list: [campaign], filtered: true });
+  const ended = { ...campaign, endsAt: "2026-12-01T00:00:00Z" };
+  assert.equal(mineSentence("0.0.5", [], 0, NOW_LIVE, "testnet"), "No campaign on testnet was funded by 0.0.5.");
+  assert.equal(
+    mineSentence("0.0.5", [campaign, ended], 1, NOW_LIVE, "testnet"),
+    "Showing the 2 campaigns funded by 0.0.5 on testnet: 1 running, 1 ended. 1 report is waiting for a developer's decision.",
+  );
+  assert.equal(mineSentence("0.0.5", [ended], 0, NOW_LIVE, "mainnet", 2), "Showing the one campaign funded by 0.0.5 on mainnet: 1 ended. 2 test runs are listed separately at the bottom.");
 });
 
 const FEES = { payoutFeeRate: 0.1, reportFeeUsdc: 0.05, bondUsdc: 0.5, slashUsdc: 0.1 };
@@ -232,6 +327,32 @@ test("wallet calldata matches the escrow ABI and the deployed addresses", () => 
   assert.equal(encodeAllowance("0x1", "0x2").length, 10 + 128);
 });
 
+test("bond staking calldata matches CampaignEscrow.sol and the ABI: approve 0.50 USDC, then stakeBond(500000)", () => {
+  const sol = readFileSync(new URL("../../../../contracts/src/CampaignEscrow.sol", import.meta.url), "utf8");
+  assert.match(sol, /function stakeBond\(uint256 amount\) external/);
+  assert.match(sol, /uint256 public constant BOND = 500_000;/);
+  const abi = JSON.parse(readFileSync(new URL("../../../../contracts/deployments/CampaignEscrow.abi.json", import.meta.url), "utf8")) as {
+    type: string;
+    name: string;
+    inputs: { type: string }[];
+  }[];
+  assert.deepEqual(abi.find((x) => x.type === "function" && x.name === "stakeBond")?.inputs.map((i) => i.type), ["uint256"]);
+  // keccak256("stakeBond(uint256)") starts 0x0f1c6ec6 (worked out with ethers; the audit lists the same selector).
+  assert.equal(SELECTOR.stakeBond, "0x0f1c6ec6");
+  const bond = toMicroUsdc(0.5);
+  assert.equal(bond, BigInt(500_000));
+  assert.equal(encodeStakeBond(bond), "0x0f1c6ec6" + (500_000).toString(16).padStart(64, "0"));
+  const dep = JSON.parse(readFileSync(new URL("../../../../contracts/deployments/testnet.json", import.meta.url), "utf8"));
+  assert.equal(encodeApprove(longZeroAddress(dep.escrowContractId), bond).slice(-64), (500_000).toString(16).padStart(64, "0"));
+  assert.equal(BOND_GAS, 1_000_000);
+});
+
+test("stakeAccountProblem refuses a wallet on another account than the tester's", () => {
+  assert.equal(stakeAccountProblem("0.0.5", "0.0.5"), null);
+  assert.match(stakeAccountProblem("0.0.6", "0.0.5") ?? "", /registered to 0\.0\.5/);
+  assert.match(stakeAccountProblem(null, "0.0.5") ?? "", /HBAR/);
+});
+
 test("campaignIdFromLogs reads the id from the escrow's CampaignCreated event only", () => {
   const escrow = "0x0000000000000000000000000000000000b329f7";
   const logs = [
@@ -251,7 +372,12 @@ test("registerErrorText points at the fix", () => {
 
 test("reviewErrorText says what to do for each failure", () => {
   assert.match(reviewErrorText(401, "x"), /developer key/);
-  assert.match(reviewErrorText(409, "x"), /already decided/);
+  assert.match(reviewErrorText(409, "only unreviewed INCONCLUSIVE reports can be reviewed"), /already decided/);
+  assert.equal(
+    reviewErrorText(409, "this campaign is no longer active, so its reports cannot be decided"),
+    "This campaign is no longer active, so its reports cannot be decided. Nothing was paid or charged.",
+  );
+  assert.equal(reviewErrorText(409, "The agent never checked this report."), "The agent never checked this report. Nothing was paid or charged.");
   assert.match(reviewErrorText(500, "boom"), /Nothing was paid/);
 });
 

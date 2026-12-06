@@ -2,8 +2,9 @@
 // "Needs you": reports the agent could not decide, the developer key that lets you decide them, and the two decisions.
 import { useEffect, useId, useState } from "react";
 import { Button, Usdc } from "@/components/ui";
-import { postReview, type AgentInfo, type Campaign, type Report, type Severity } from "@/lib/developer-api";
+import { postReview, type AgentInfo, type Campaign, type ReadReport, type Severity } from "@/lib/developer-api";
 import type { Net } from "@/lib/network";
+import { usdcText } from "@/lib/reports";
 
 const storageKey = (campaignId: string) => `qa-init:dev-key:${campaignId}`;
 
@@ -81,7 +82,7 @@ export function NeedsYouCard({
   onDecided,
   onShowEvidence,
 }: {
-  report: Report;
+  report: ReadReport;
   campaign: Campaign;
   fees: AgentInfo["fees"];
   net: Net;
@@ -146,7 +147,11 @@ export function NeedsYouCard({
             The agent says: <span className="text-text">{report.reason}</span>
           </p>
         ) : null}
-        <p className="text-sm text-mute">Nobody has been paid or charged for this report. Your decision settles it.</p>
+        <p className="text-sm text-mute">
+          {report.feeUsdc
+            ? `The tester has not been paid or slashed yet. The ${usdcText(report.feeUsdc)} check fee was already charged when the agent checked it. Your decision settles the rest.`
+            : "Nobody has been paid or charged for this report. Your decision settles it."}
+        </p>
         <button type="button" onClick={onShowEvidence} className="self-start text-sm text-violet underline-offset-2 hover:underline">
           See what the agent saw
         </button>
