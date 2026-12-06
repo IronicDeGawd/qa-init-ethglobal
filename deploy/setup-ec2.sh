@@ -59,6 +59,15 @@ systemctl enable $SERVICES
     mkdir -p /var/www/qa-init/demo-shop && cp "$REPO_DIR"/examples/demo-shop/*.html /var/www/qa-init/demo-shop/
     printf '%s {\n  root * /var/www/qa-init/demo-shop\n  file_server\n}\n' "$SHOP_DOMAIN"
   fi
+  # One domain behind Cloudflare (proxy on, SSL mode Full (strict)): the web app at /, the APIs at /mainnet and
+  # /testnet. Needs a Cloudflare origin certificate at /etc/caddy/certs/origin.pem + origin.key (owner caddy).
+  # The real visitor address comes from Cloudflare's header, so the API's per-address limits still work.
+  if [ -n "${SITE_DOMAIN:-}" ]; then
+    printf '%s {\n  tls /etc/caddy/certs/origin.pem /etc/caddy/certs/origin.key\n' "$SITE_DOMAIN"
+    printf '  handle_path /mainnet/* {\n    reverse_proxy 127.0.0.1:18791 {\n      header_up X-Forwarded-For {header.CF-Connecting-IP}\n    }\n  }\n'
+    printf '  handle_path /testnet/* {\n    reverse_proxy 127.0.0.1:18790 {\n      header_up X-Forwarded-For {header.CF-Connecting-IP}\n    }\n  }\n'
+    printf '  handle {\n    reverse_proxy 127.0.0.1:18800\n  }\n}\n'
+  fi
   # The demo shop with the tester package: built for one campaign (examples/demo-shop-tester/build.mjs) and copied
   # to /var/www/qa-init/demo-shop-tester by hand; this only keeps its site when the file is rewritten.
   if [ -n "${TRY_DOMAIN:-}" ]; then

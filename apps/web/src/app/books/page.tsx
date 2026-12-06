@@ -5,7 +5,7 @@ import { Loading } from "@/components/books/live";
 import { Card } from "@/components/ui";
 
 export const metadata: Metadata = {
-  title: "Agent books | qa-init",
+  title: "Agent books",
   description: "The qa-init agent's revenue, costs and profit on Hedera, live, with a HashScan link for every entry.",
 };
 

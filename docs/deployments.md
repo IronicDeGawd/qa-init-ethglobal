@@ -6,17 +6,25 @@ Machine-readable source: `contracts/deployments/<network>.json` (the agent and A
 
 | What | URL |
 | --- | --- |
-| Mainnet API | https://api.35-154-253-246.sslip.io |
-| Testnet API | https://testnet.35-154-253-246.sslip.io |
+| **Web app** (landing, books, campaigns, tester home) | **https://qa-init.lowoniron.dev** |
+| **Mainnet API** | **https://qa-init.lowoniron.dev/mainnet** |
+| **Testnet API** | **https://qa-init.lowoniron.dev/testnet** |
+| Mainnet API (direct, older address) | https://api.35-154-253-246.sslip.io |
+| Testnet API (direct, older address) | https://testnet.35-154-253-246.sslip.io |
 | Demo shop (planted checkout bug) | https://shop.35-154-253-246.sslip.io |
 | Demo notes app "Notely" | https://notes.35-154-253-246.sslip.io |
-| Web app (landing, books, campaigns, tester home) | https://app.35-154-253-246.sslip.io |
+| Web app (direct, older address) | https://app.35-154-253-246.sslip.io |
 | Try-it shop: the demo shop with the tester package installed, testnet campaign `c_78496c865e0b2ac3` (chain #19, 20 test USDC, ends 2026-12-07 10:50 IST); tester sign-in at `/tester` | https://try.35-154-253-246.sslip.io |
 
 One box runs Postgres, both API + agent pairs, the two LLM treasury gateways (loopback only), the web app (systemd)
 and Caddy for HTTPS; the backend is set up by `deploy/setup-ec2.sh`. The hostnames are sslip.io names for the box's
 fixed IP. The web app is its own service (`qa-web`, port 18800) and is deployed on its own with
 `deploy/deploy-web.sh`, which never restarts the backend services.
+
+`qa-init.lowoniron.dev` sits behind Cloudflare (proxy on, SSL mode Full (strict), origin certificate on the box).
+One domain, three routes: the web app at `/`, the APIs at `/mainnet` and `/testnet` (the prefix is stripped before
+the request reaches the API). The demo apps keep their direct sslip.io addresses on purpose: they stand in for a
+developer's own app, and the agent's browser must be able to open them without a bot challenge.
 
 ## Testnet (live, used by all tests)
 

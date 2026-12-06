@@ -11,7 +11,7 @@ Plain page (any framework, or none):
 ```html
 <script type="module">
   import { init } from 'https://your-cdn/qa-init/dist/index.js'; // or '/qa-init/index.js' if you host dist/ yourself
-  init({ apiUrl: 'https://testnet.35-154-253-246.sslip.io', campaignId: 'c_...' });
+  init({ apiUrl: 'https://qa-init.lowoniron.dev/testnet', campaignId: 'c_...' });
 </script>
 ```
 

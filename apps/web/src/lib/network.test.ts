@@ -113,6 +113,6 @@ test("hashscanUrl and mirrorApi point at the chosen network", () => {
 });
 
 test("apiBase falls back to the live hosts without a trailing slash", () => {
-  assert.equal(apiBase("testnet"), "https://testnet.35-154-253-246.sslip.io");
-  assert.equal(apiBase("mainnet"), "https://api.35-154-253-246.sslip.io");
+  assert.equal(apiBase("testnet"), "https://qa-init.lowoniron.dev/testnet");
+  assert.equal(apiBase("mainnet"), "https://qa-init.lowoniron.dev/mainnet");
 });

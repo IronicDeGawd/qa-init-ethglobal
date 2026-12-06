@@ -77,4 +77,10 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - First live run of the tester package against the real API and agent (`examples/demo-shop-tester/scripts/live.mjs`, a normal browser window under a virtual screen): sign in at `/tester`, recording pill, three event batches accepted, report sent, session ended. The agent replayed it, returned **REPRODUCED (high)** and paid the tester ([tx](https://hashscan.io/testnet/transaction/0.0.11727648@1796534640.845560864), verdicts topic #41), with its Claude calls paid through the treasury.
 - A headless browser is refused at sign-in ("This browser looks automated"), as intended.
 - Still not verified with real keys: wallet steps on the new-campaign form and the developer review buttons in the web app.
+
+## Sunday 2026-12-06: own domain behind Cloudflare (12:35–13:10)
+- https://qa-init.lowoniron.dev is live: web app at `/`, mainnet API at `/mainnet`, testnet API at `/testnet`. Cloudflare proxy on, origin certificate on the box, the older sslip.io addresses still work.
+- Web app and try-it shop rebuilt against the new API addresses. Headless run of 7 pages at desktop and phone width: all 200, no page errors, API calls go to the new domain.
+- Tester flow re-run with the shop calling the API through Cloudflare: session, three event batches, report and session end all accepted; the agent answered **DUPLICATE** (same bug as the first run's paid report), verdicts topic #42.
+- Page titles no longer repeat the site name.
 - 18:36 check: HIP-1215 auto-refund ran on mainnet. Campaign #1 Ended, 1.25 USDC returned to the developer, float cost ~0.10 HBAR. Full mainnet lifecycle (fund → verify → pay/slash → HCS → refund) proven.
