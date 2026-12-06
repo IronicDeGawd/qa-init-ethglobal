@@ -10,9 +10,12 @@ Machine-readable source: `contracts/deployments/<network>.json` (the agent and A
 | Testnet API | https://testnet.35-154-253-246.sslip.io |
 | Demo shop (planted checkout bug) | https://shop.35-154-253-246.sslip.io |
 | Demo notes app "Notely" | https://notes.35-154-253-246.sslip.io |
+| Web app (landing, books, campaigns, tester home) | https://app.35-154-253-246.sslip.io |
 
-One box runs Postgres, both API + agent pairs (systemd) and Caddy for HTTPS; set up by `deploy/setup-ec2.sh`.
-The hostnames are sslip.io names for the box's fixed IP. Frontends are deployed separately and only need the API URL.
+One box runs Postgres, both API + agent pairs, the two LLM treasury gateways (loopback only), the web app (systemd)
+and Caddy for HTTPS; the backend is set up by `deploy/setup-ec2.sh`. The hostnames are sslip.io names for the box's
+fixed IP. The web app is its own service (`qa-web`, port 18800) and is deployed on its own with
+`deploy/deploy-web.sh`, which never restarts the backend services.
 
 ## Testnet (live, used by all tests)
 

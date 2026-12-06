@@ -4,6 +4,7 @@
 #   DOMAIN          testnet API (qa-api + qa-agent, port 18790, database qa_init)
 #   MAINNET_DOMAIN  optional: mainnet API (qa-api-mainnet + qa-agent-mainnet, port 18791, database qa_init_mainnet)
 #   SHOP_DOMAIN, NOTES_DOMAIN  optional: the two demo apps from examples/, served as static files
+#   WEB_DOMAIN      optional: the web app's hostname (qa-web, port 18800). Deploy the app itself with deploy/deploy-web.sh
 # Safe to run again after a code update. Then put secrets in .env at the repo root (see .env.example) and:
 #   sudo systemctl start qa-api qa-agent [qa-api-mainnet qa-agent-mainnet]
 set -euo pipefail
@@ -51,6 +52,8 @@ systemctl enable $SERVICES
 {
   printf '%s {\n  reverse_proxy 127.0.0.1:18790\n}\n' "$DOMAIN"
   [ -n "$MAINNET_DOMAIN" ] && printf '%s {\n  reverse_proxy 127.0.0.1:18791\n}\n' "$MAINNET_DOMAIN"
+  # The web app is deployed on its own by deploy/deploy-web.sh; keep its site when this file is rewritten.
+  [ -n "${WEB_DOMAIN:-}" ] && printf '%s {\n  reverse_proxy 127.0.0.1:18800\n}\n' "$WEB_DOMAIN"
   # Demo apps: static copies outside the home folder, which the caddy user cannot read.
   if [ -n "$SHOP_DOMAIN" ]; then
     mkdir -p /var/www/qa-init/demo-shop && cp "$REPO_DIR"/examples/demo-shop/*.html /var/www/qa-init/demo-shop/

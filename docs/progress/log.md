@@ -66,4 +66,9 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - Treasury prices set near real Claude cost on both networks: fast (Haiku) $0.008, strong (Sonnet) $0.015. A testnet call at the new price settled ([tx](https://hashscan.io/testnet/transaction/0.0.7162784@1796533778.241881846)).
 - Mainnet: `qa-treasury-mainnet` running on 127.0.0.1:18796, paying account `0.0.10978013` allowed, treasury `0.0.10979153`. The mainnet agent now pays the treasury for Claude calls (USDC first, HBAR otherwise) and buys a third-party second opinion on undecided reports.
 - Quote checked on mainnet: strong = 0.015 USDC or about 0.30 HBAR. No mainnet payment has happened yet; the first one comes with the next mainnet report.
+
+## Sunday 2026-12-06: web app on main and live (11:35–11:55)
+- PR #6: web app, tester package, demo shop with the package, and the testnet / mainnet switch are on `main`. The books page shows the inputs the agent pays for (treasury-paid model calls, second opinions bought over x402). All suites on `main` pass (169 tests).
+- Web app live at https://app.35-154-253-246.sslip.io as its own service on the EC2 box (`qa-web`), deployed with `deploy/deploy-web.sh` without touching the backend. Every page answers 200 on both networks; headless run at desktop and phone width shows no page errors and no sideways scroll.
+- Not yet verified with real keys: wallet steps on the new-campaign form, the developer review buttons, the tester package against the live API.
 - 18:36 check: HIP-1215 auto-refund ran on mainnet. Campaign #1 Ended, 1.25 USDC returned to the developer, float cost ~0.10 HBAR. Full mainnet lifecycle (fund → verify → pay/slash → HCS → refund) proven.

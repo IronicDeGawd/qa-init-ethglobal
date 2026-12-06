@@ -1,0 +1,16 @@
+[Unit]
+Description=qa-init web app (Next.js)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__REPO__/apps/web
+# Needs a build first: deploy/deploy-web.sh does it. Independent of the API, agent and treasury services.
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -p 18800 -H 127.0.0.1
+Restart=always
+RestartSec=3
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target
