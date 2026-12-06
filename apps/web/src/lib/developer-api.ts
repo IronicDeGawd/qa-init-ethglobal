@@ -340,13 +340,20 @@ export function parseAccountId(input: unknown): string | null {
 }
 
 /**
- * The campaigns funded by one account. The API filters `?developer=` itself once it supports it; until then it ignores
- * the parameter and sends every campaign, so filter here too when the rows say who funded them. `filtered` is false
- * when no row carries `developerAccountId`: the list cannot be narrowed and is every campaign.
+ * The campaigns funded by one account, from the answer to `/api/campaigns?developer=`. An API that supports the
+ * parameter filters itself; an older one ignores it and sends every campaign. When the rows say who funded them, filter
+ * on that. When they do not, the answer was filtered only if it is empty or shorter than the full list (`allCount`,
+ * when known); otherwise `filtered` is false and the list is every campaign. (An account that funded every campaign
+ * reads as unfiltered: the two answers cannot be told apart.)
  */
-export function campaignsOf<T extends Pick<Campaign, "developerAccountId">>(list: readonly T[], account: string): { list: T[]; filtered: boolean } {
-  if (list.length > 0 && !list.some((c) => typeof c.developerAccountId === "string")) return { list: [...list], filtered: false };
-  return { list: list.filter((c) => c.developerAccountId === account), filtered: true };
+export function campaignsOf<T extends Pick<Campaign, "developerAccountId">>(
+  list: readonly T[],
+  account: string,
+  allCount?: number,
+): { list: T[]; filtered: boolean } {
+  if (list.some((c) => typeof c.developerAccountId === "string")) return { list: list.filter((c) => c.developerAccountId === account), filtered: true };
+  const serverFiltered = list.length === 0 || (allCount != null && list.length < allCount);
+  return { list: [...list], filtered: serverFiltered };
 }
 
 /** The one sentence at the top of the campaigns list when it shows a single developer's campaigns. */

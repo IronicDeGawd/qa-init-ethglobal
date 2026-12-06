@@ -231,8 +231,10 @@ test("My campaigns: account ids, filtering on the funder, and the sentence on to
   const theirs = { ...campaign, id: "b", developerAccountId: "0.0.6" };
   assert.deepEqual(campaignsOf([mine, theirs], "0.0.5"), { list: [mine], filtered: true });
   assert.deepEqual(campaignsOf([], "0.0.5"), { list: [], filtered: true });
-  // An API that does not send the funder yet: nothing can be narrowed, the list is every campaign.
+  // Rows without the funder: filtered by the API only if shorter than the full list; else it is every campaign.
   assert.deepEqual(campaignsOf([campaign], "0.0.5"), { list: [campaign], filtered: false });
+  assert.deepEqual(campaignsOf([campaign], "0.0.5", 1), { list: [campaign], filtered: false });
+  assert.deepEqual(campaignsOf([campaign], "0.0.5", 20), { list: [campaign], filtered: true });
   const ended = { ...campaign, endsAt: "2026-12-01T00:00:00Z" };
   assert.equal(mineSentence("0.0.5", [], 0, NOW_LIVE, "testnet"), "No campaign on testnet was funded by 0.0.5.");
   assert.equal(

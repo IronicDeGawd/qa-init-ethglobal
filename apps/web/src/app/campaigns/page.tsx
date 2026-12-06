@@ -45,7 +45,10 @@ async function CampaignList({ searchParams }: Pick<PageProps<"/campaigns">, "sea
   try {
     campaigns = await apiGet<Campaign[]>(net, developer ? `/api/campaigns?developer=${encodeURIComponent(developer)}` : "/api/campaigns");
     if (developer) {
-      const mine = campaignsOf(campaigns, developer);
+      // Rows without the funder: the full list's length tells whether the API filtered (see campaignsOf).
+      const needCount = campaigns.length > 0 && !campaigns.some((c) => typeof c.developerAccountId === "string");
+      const allCount = needCount ? (await apiGet<Campaign[]>(net, "/api/campaigns").catch(() => null))?.length : undefined;
+      const mine = campaignsOf(campaigns, developer, allCount);
       campaigns = mine.list;
       cannotFilter = !mine.filtered;
     }
