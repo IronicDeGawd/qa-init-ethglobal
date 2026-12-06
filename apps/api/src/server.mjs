@@ -10,6 +10,7 @@ import { q, one, newId, sha256, enqueue, migrate, withTx } from '@qa-init/db';
 import { deployment, onchainCampaign, hasBond, evmOf, NETWORK, HASHSCAN } from '@qa-init/hedera';
 import { assertPublicUrl } from '@qa-init/netguard';
 import { reviewRefusal, chainRefusal, REVIEW_ERRORS, reportInputError, eventBatchError, capList, isJsonObject } from './rules.mjs';
+import { campaignOut, reportOut, testerReportOut, campaignListQuery, TESTER_REPORTS_LIMIT } from './out.mjs';
 
 const app = new Hono();
 app.use('*', cors({ origin: (o) => o || '*', allowHeaders: ['content-type', 'authorization', 'x-dev-token'], credentials: false }));
@@ -67,20 +68,6 @@ async function devCampaign(c, campaignId) {
   return one('SELECT * FROM campaigns WHERE id=$1 AND dev_token_hash=$2', [campaignId, sha256(t)]);
 }
 
-const campaignOut = (r) => r && ({
-  id: r.id, appUrl: r.app_url, status: r.status, budgetUsdc: Number(r.budget_usdc), spentUsdc: Number(r.spent_usdc),
-  payouts: r.payouts, endsAt: r.ends_at, chainCampaignId: r.chain_campaign_id,
-});
-// NUMERIC comes back from pg as a string; null stays null (report still pending, or older than the column).
-const money = (v) => (v === null || v === undefined ? null : Number(v));
-const reportOut = (r) => ({
-  id: r.id, sessionId: r.session_id, title: r.title, expected: r.expected, actual: r.actual, verdict: r.verdict,
-  severity: r.severity ?? undefined, reason: r.reason ?? undefined, evidence: r.evidence ?? undefined,
-  payoutTx: r.payout_tx ?? undefined, hcsSeq: r.hcs_seq ?? undefined, duplicateOf: r.duplicate_of ?? undefined,
-  reviewedBy: r.reviewed_by ?? undefined, moneyError: r.money_error ?? undefined, screenshotUrl: r.screenshot ? `/api/reports/${r.id}/screenshot` : undefined,
-  paidUsdc: money(r.paid_usdc), feeChargedUsdc: money(r.fee_usdc),
-});
-
 app.get('/health', (c) => c.json({ ok: true }));
 app.get('/api/agent', (c) => {
   const d = deployment();
@@ -90,7 +77,11 @@ app.get('/api/agent', (c) => {
 });
 
 // ---------------------------------------------------------------- campaigns
-app.get('/api/campaigns', async (c) => c.json((await q('SELECT * FROM campaigns ORDER BY created_at DESC')).rows.map(campaignOut)));
+// ?developer=0.0.x lists only the campaigns that account funded (exact match).
+app.get('/api/campaigns', async (c) => {
+  const { text, params } = campaignListQuery(c.req.query('developer'));
+  return c.json((await q(text, params)).rows.map(campaignOut));
+});
 app.get('/api/campaigns/:id', async (c) => {
   const r = await one('SELECT * FROM campaigns WHERE id=$1', [c.req.param('id')]);
   return r ? c.json(campaignOut(r)) : err(c, 404, 'not found');
@@ -158,6 +149,13 @@ app.get('/api/testers/:id', async (c) => {
   if (!t) return err(c, 404, 'not found');
   return c.json({ id: t.id, hederaAccountId: t.hedera_account_id, github: t.github, bondUsdc: Number(t.bond_usdc),
     earnedUsdc: Number(t.earned_usdc), ensName: t.ens_name ?? undefined });
+});
+// The tester's own reports across campaigns, newest first.
+app.get('/api/testers/:id/reports', async (c) => {
+  const t = await one('SELECT id FROM testers WHERE id=$1', [c.req.param('id')]);
+  if (!t) return err(c, 404, 'not found');
+  return c.json((await q(`SELECT r.*, c.app_url AS campaign_app_url FROM reports r JOIN campaigns c ON c.id = r.campaign_id
+    WHERE r.tester_id=$1 ORDER BY r.created_at DESC LIMIT $2`, [t.id, TESTER_REPORTS_LIMIT])).rows.map(testerReportOut));
 });
 
 // ---------------------------------------------------------------- tester sessions (called by the package)

@@ -63,6 +63,14 @@ export type BugReport = {
   feeChargedUsdc: number | null; // report fee charged to the campaign for this report (0 when none)
 };
 
+/** GET /api/testers/:id/reports: newest first, at most 100. 404 { error } for an unknown tester. */
+export type TesterReport = BugReport & { campaignId: string; appUrl: string };
+export type TesterReportsRes = TesterReport[];
+
+/** GET /api/campaigns?developer=0.0.x: only campaigns funded by that Hedera account (exact match). Without it, all. */
+export type CampaignListQuery = { developer?: string };
+export type CampaignListRes = Campaign[];
+
 export type LedgerEntry = {
   at: string;
   kind: 'FEE' | 'PAYOUT' | 'SLASH' | 'REFUND' | 'LLM_COST' | 'GAS_COST' | 'COMPUTE_COST' | 'INPUT_COST';
