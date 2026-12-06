@@ -1,13 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { amountText, decimalsFor, groupReports, plainOutcome, splitBudget, splitDecimals, type ReportLike } from "./reports.ts";
+import {
+  amountText,
+  decimalsFor,
+  groupReports,
+  notCheckedReason,
+  plainOutcome,
+  reportLabel,
+  splitBudget,
+  splitDecimals,
+  type ReportLike,
+} from "./reports.ts";
 
 const r = (over: Partial<ReportLike>): ReportLike => ({ id: "r1", title: "t", verdict: "PENDING", ...over });
 
 test("groupReports puts unreviewed inconclusive reports first, as the only ones needing the developer", () => {
   const g = groupReports([
     r({ id: "a", verdict: "REPRODUCED" }),
-    r({ id: "b", verdict: "INCONCLUSIVE" }),
+    r({ id: "b", verdict: "INCONCLUSIVE", evidence: { runLog: ["ok: goto /"] } }),
     r({ id: "c", verdict: "PENDING" }),
     r({ id: "d", verdict: "INCONCLUSIVE", reviewedBy: "developer" }),
     r({ id: "e", verdict: "DUPLICATE" }),
@@ -16,6 +26,41 @@ test("groupReports puts unreviewed inconclusive reports first, as the only ones 
   assert.deepEqual(g.needsYou.map((x) => x.id), ["b"]);
   assert.deepEqual(g.inProgress.map((x) => x.id), ["c", "d"]);
   assert.deepEqual(g.settled.map((x) => x.id), ["a", "e", "f"]);
+});
+
+test("groupReports keeps never-checked reports and ended campaigns out of Needs you", () => {
+  const checked = { evidence: { runLog: ["ok"] } };
+  const reports = [
+    r({ id: "budget", verdict: "INCONCLUSIVE", reviewedBy: "agent", reason: "Not verified: campaign budget is used up. No fee charged." }),
+    r({ id: "ended", verdict: "INCONCLUSIVE", reviewedBy: "agent", reason: "Not verified: campaign has ended on-chain. No fee charged." }),
+    r({ id: "failed", verdict: "INCONCLUSIVE", reviewedBy: "agent", reason: "Agent could not verify (llm unavailable). No fee charged; developer review needed." }),
+    r({ id: "real", verdict: "INCONCLUSIVE", reviewedBy: "agent", reason: "Unclear.", ...checked }),
+    r({ id: "sent", verdict: "INCONCLUSIVE", reviewedBy: "developer", ...checked }),
+  ];
+  const live = groupReports(reports, true);
+  assert.deepEqual(live.needsYou.map((x) => x.id), ["real"]);
+  assert.deepEqual(live.inProgress.map((x) => x.id), ["sent"]);
+  assert.deepEqual(live.settled.map((x) => x.id), ["budget", "ended", "failed"]);
+  const ended = groupReports(reports, false);
+  assert.deepEqual(ended.needsYou, []);
+  assert.deepEqual(ended.inProgress, []);
+  assert.equal(ended.settled.length, 5);
+});
+
+test("notCheckedReason and reportLabel say why nobody can decide", () => {
+  const budget = r({ verdict: "INCONCLUSIVE", reason: "Not verified: campaign budget is used up. No fee charged." });
+  assert.equal(notCheckedReason(budget), "the campaign budget was used up when it arrived");
+  assert.equal(notCheckedReason(r({ verdict: "INCONCLUSIVE", reason: "Not verified: something new. No fee charged." })), "something new");
+  assert.equal(notCheckedReason(r({ verdict: "INCONCLUSIVE", reason: "Agent could not verify (x). No fee charged." })), "the agent failed while checking it");
+  assert.equal(notCheckedReason(r({ verdict: "INCONCLUSIVE", reason: "Unclear.", evidence: {} })), null);
+  assert.equal(notCheckedReason(r({ verdict: "REPRODUCED" })), null);
+  assert.deepEqual(reportLabel(budget), { label: "Not checked", tone: "mute" });
+  assert.deepEqual(reportLabel(r({ verdict: "INCONCLUSIVE", evidence: {} }), false), { label: "Not decided", tone: "mute" });
+  assert.deepEqual(reportLabel(r({ verdict: "INCONCLUSIVE", evidence: {}, reviewedBy: "developer" }), false).label, "Decision not applied");
+  assert.deepEqual(reportLabel(r({ verdict: "INCONCLUSIVE", evidence: {} }), true).label, "Needs your decision");
+  assert.match(plainOutcome(budget), /^Not checked: the campaign budget was used up when it arrived\. No fee was charged/);
+  assert.match(plainOutcome(r({ verdict: "INCONCLUSIVE", evidence: {} }), false), /campaign ended before anyone decided/);
+  assert.match(plainOutcome(r({ verdict: "INCONCLUSIVE", evidence: {}, reviewedBy: "developer" }), false), /was not applied/);
 });
 
 test("groupReports handles an empty list", () => {
@@ -38,7 +83,7 @@ test("plainOutcome separates the agent's rejection from the developer's", () => 
 });
 
 test("plainOutcome tells the developer nothing moves while a report is inconclusive", () => {
-  assert.match(plainOutcome(r({ verdict: "INCONCLUSIVE" })), /Nobody has been charged or paid/);
+  assert.match(plainOutcome(r({ verdict: "INCONCLUSIVE", evidence: {} })), /Nobody has been charged or paid/);
   assert.match(plainOutcome(r({ verdict: "DUPLICATE" })), /Nothing was charged/);
   assert.match(plainOutcome(r({ verdict: "PENDING" })), /under a minute/);
 });

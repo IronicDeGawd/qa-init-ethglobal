@@ -21,7 +21,7 @@ import {
   type Report,
 } from "@/lib/developer-api";
 import { withNet, type Net } from "@/lib/network";
-import { groupReports, plainOutcome, splitBudget, usdcText, type Tone } from "@/lib/reports";
+import { groupReports, plainOutcome, reportLabel, splitBudget, usdcText, type Tone } from "@/lib/reports";
 import { BudgetSplit } from "./budget-split";
 import { Evidence } from "./evidence";
 import { HowItWorks } from "./how-it-works";
@@ -64,7 +64,9 @@ export function CampaignView({
   const campaign =
     endsInMinutes != null && now != null ? { ...bundle.campaign, endsAt: new Date(now + endsInMinutes * 60_000).toISOString() } : bundle.campaign;
   const fees = agent?.fees ?? DEFAULT_FEES;
-  const groups = groupReports(reports);
+  // Before the clock is known, assume a funded campaign is live (the server render uses its own time).
+  const live = now == null ? campaign.status === "FUNDED" : isLive(campaign, now);
+  const groups = groupReports(reports, live);
   const [devKey, saveDevKey] = useDevKey(campaign.id);
   const [selectedId, setSelectedId] = useState<string | null>(
     () => (groups.needsYou[0] ?? groups.inProgress[0] ?? groups.settled[0])?.id ?? null,
@@ -74,7 +76,7 @@ export function CampaignView({
   const selected = reports.find((r) => r.id === selectedId) ?? null;
 
   // While the agent is still working, refetch now and then so verdicts appear without a manual reload.
-  const working = !sample && reports.some((r) => r.verdict === "PENDING" || (r.verdict === "INCONCLUSIVE" && r.reviewedBy === "developer"));
+  const working = !sample && groups.inProgress.length > 0;
   useEffect(() => {
     if (!working) return;
     const t = setInterval(() => router.refresh(), 10_000);
@@ -89,8 +91,7 @@ export function CampaignView({
     }
   };
 
-  const live = now == null ? campaign.status === "FUNDED" : isLive(campaign, now);
-  const split = splitBudget(campaign.budgetUsdc, campaign.spentUsdc, paidToTesters(campaign, reports, sessions));
+  const split =splitBudget(campaign.budgetUsdc, campaign.spentUsdc, paidToTesters(campaign, reports, sessions));
   const feeNote = `Fees: the agent charges ${fees.reportFeeUsdc.toFixed(2)} USDC for each report it checks, plus ${Math.round(
     fees.payoutFeeRate * 100,
   )}% on top of each payment to a tester. Both come out of this budget.`;
@@ -168,7 +169,11 @@ export function CampaignView({
             ))}
           </>
         ) : (
-          <Empty>Nothing needs you right now. When the agent cannot tell whether a report is a real bug, it waits here for your decision.</Empty>
+          <Empty>
+            {live
+              ? "Nothing needs you right now. When the agent cannot tell whether a report is a real bug, it waits here for your decision."
+              : "Nothing needs you. The campaign has ended, so undecided reports can no longer be paid or rejected; they are listed under Done."}
+          </Empty>
         )}
       </section>
 
@@ -189,13 +194,13 @@ export function CampaignView({
           <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
             <div className="flex flex-col gap-4">
               {groups.needsYou.length ? (
-                <ReportGroup title="Needs you" reports={groups.needsYou} campaign={bundle.campaign} selectedId={selectedId} onSelect={showReport} />
+                <ReportGroup title="Needs you" reports={groups.needsYou} campaign={bundle.campaign} live={live} selectedId={selectedId} onSelect={showReport} />
               ) : null}
               <ReportGroup
                 title="Being checked"
                 empty="Nothing is being checked right now."
                 reports={groups.inProgress}
-                campaign={bundle.campaign}
+                campaign={bundle.campaign} live={live}
                 selectedId={selectedId}
                 onSelect={showReport}
               />
@@ -203,7 +208,7 @@ export function CampaignView({
                 title="Done"
                 empty="No finished reports yet."
                 reports={groups.settled}
-                campaign={bundle.campaign}
+                campaign={bundle.campaign} live={live}
                 selectedId={selectedId}
                 onSelect={showReport}
               />
@@ -216,6 +221,7 @@ export function CampaignView({
                   apiBase={apiBase}
                   paidUsdc={reportPaidUsdc(campaign, selected)}
                   tableUsdc={reportTableUsdc(campaign, selected)}
+                  live={live}
                   verdictsTopicId={agent?.verdictsTopicId}
                   duplicateTitle={reports.find((r) => r.id === selected.duplicateOf)?.title}
                   onShowReport={showReport}
@@ -303,6 +309,7 @@ function ReportGroup({
   empty,
   reports,
   campaign,
+  live,
   selectedId,
   onSelect,
 }: {
@@ -310,6 +317,7 @@ function ReportGroup({
   empty?: string;
   reports: Report[];
   campaign: CampaignBundle["campaign"];
+  live: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
@@ -321,6 +329,7 @@ function ReportGroup({
             const paid = reportPaidUsdc(campaign, r);
             const tableUsdc = reportTableUsdc(campaign, r);
             const on = r.id === selectedId;
+            const tag = reportLabel(r, live);
             return (
               <li key={r.id} className="border-b border-line last:border-b-0">
                 <button
@@ -337,9 +346,9 @@ function ReportGroup({
                     {paid ? `+${usdcText(paid)}` : r.verdict === "NOT_REPRODUCED" ? "bond -0.10" : ""}
                   </span>
                   <span className="col-span-2">
-                    <VerdictTag verdict={r.verdict} severity={r.verdict === "REPRODUCED" ? r.severity : undefined} />
+                    <VerdictTag verdict={r.verdict} severity={r.verdict === "REPRODUCED" ? r.severity : undefined} label={tag.label} tone={tag.tone} />
                   </span>
-                  <span className="col-span-2 text-[13px] text-mute">{plainOutcome({ ...r, paidUsdc: paid, tableUsdc })}</span>
+                  <span className="col-span-2 text-[13px] text-mute">{plainOutcome({ ...r, paidUsdc: paid, tableUsdc }, live)}</span>
                 </button>
               </li>
             );

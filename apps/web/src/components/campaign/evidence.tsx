@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { HashScanLink, Mono, VerdictTag } from "@/components/ui";
 import { hashscanTxId, pairSteps, type Report } from "@/lib/developer-api";
 import type { Net } from "@/lib/network";
-import { plainOutcome, usdcText } from "@/lib/reports";
+import { plainOutcome, reportLabel, usdcText } from "@/lib/reports";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
@@ -13,6 +13,7 @@ export function Evidence({
   apiBase,
   paidUsdc,
   tableUsdc,
+  live,
   verdictsTopicId,
   duplicateTitle,
   onShowReport,
@@ -22,6 +23,7 @@ export function Evidence({
   apiBase: string | null;
   paidUsdc: number;
   tableUsdc: number;
+  live: boolean;
   verdictsTopicId?: string;
   duplicateTitle?: string;
   onShowReport: (id: string) => void;
@@ -31,6 +33,7 @@ export function Evidence({
   const testerErrors = ev?.testerErrors ?? [];
   const agentErrors = ev?.errors ?? [];
   const failed = ev?.failedRequests ?? [];
+  const tag = reportLabel(report, live);
 
   return (
     <article className="flex flex-col gap-5 rounded-xl border border-line bg-panel p-4 sm:p-5" aria-labelledby="evidence-h">
@@ -40,10 +43,15 @@ export function Evidence({
           {report.title}
         </h3>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <VerdictTag verdict={report.verdict} severity={report.verdict === "REPRODUCED" ? report.severity : undefined} />
+          <VerdictTag
+            verdict={report.verdict}
+            severity={report.verdict === "REPRODUCED" ? report.severity : undefined}
+            label={tag.label}
+            tone={tag.tone}
+          />
           {report.reviewedBy === "developer" ? <span className="text-[13px] text-dim">decided by you</span> : null}
         </div>
-        <p className="text-sm text-mute">{plainOutcome({ ...report, paidUsdc, tableUsdc })}</p>
+        <p className="text-sm text-mute">{plainOutcome({ ...report, paidUsdc, tableUsdc }, live)}</p>
       </header>
 
       <section className="grid gap-3 sm:grid-cols-2">

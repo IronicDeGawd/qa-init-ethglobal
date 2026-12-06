@@ -92,8 +92,14 @@ test("isLive goes by the end time because the API keeps FUNDED until the refund 
 
 test("statusSentence leads with what the developer must do", () => {
   assert.equal(
-    statusSentence(campaign, [report({ verdict: "INCONCLUSIVE" }), report({ verdict: "PENDING" }), report({ verdict: "REPRODUCED" })], NOW_LIVE),
+    statusSentence(campaign, [report({ verdict: "INCONCLUSIVE", evidence: {} }), report({ verdict: "PENDING" }), report({ verdict: "REPRODUCED" })], NOW_LIVE),
     "Your campaign is live. 3 reports so far, 1 needs your decision.",
+  );
+  const unchecked = report({ verdict: "INCONCLUSIVE", reason: "Not verified: campaign budget is used up. No fee charged." });
+  assert.equal(statusSentence(campaign, [unchecked], NOW_LIVE), "Your campaign is live. 1 report so far, nothing needs you.");
+  assert.equal(
+    statusSentence(campaign, [report({ verdict: "INCONCLUSIVE", evidence: {} })], Date.parse("2026-12-06T00:00:00Z")),
+    "Your campaign has ended. 1 report so far, nothing needs you.",
   );
   assert.equal(statusSentence(campaign, [report({ verdict: "PENDING" })], NOW_LIVE), "Your campaign is live. 1 report so far, 1 being checked by the agent.");
   assert.equal(
@@ -271,7 +277,12 @@ test("registerErrorText points at the fix", () => {
 
 test("reviewErrorText says what to do for each failure", () => {
   assert.match(reviewErrorText(401, "x"), /developer key/);
-  assert.match(reviewErrorText(409, "x"), /already decided/);
+  assert.match(reviewErrorText(409, "only unreviewed INCONCLUSIVE reports can be reviewed"), /already decided/);
+  assert.equal(
+    reviewErrorText(409, "this campaign is no longer active, so its reports cannot be decided"),
+    "This campaign is no longer active, so its reports cannot be decided. Nothing was paid or charged.",
+  );
+  assert.equal(reviewErrorText(409, "The agent never checked this report."), "The agent never checked this report. Nothing was paid or charged.");
   assert.match(reviewErrorText(500, "boom"), /Nothing was paid/);
 });
 

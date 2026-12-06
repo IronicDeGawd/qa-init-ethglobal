@@ -1,6 +1,7 @@
 // Developer side of the dashboard: plain readings of campaign data and the calls behind them. The network itself
 // (type, default, API hosts, links) lives in ./network.ts. Kept free of React so it can be unit-tested with `node --test`.
 import { apiBase, NET_INFO, type Net } from "./network.ts";
+import { groupReports, type ReportLike } from "./reports.ts";
 
 // ---------------------------------------------------------------- API shapes (mirror packages/types and apps/api)
 
@@ -142,14 +143,15 @@ export function sessionLength(s: Pick<Session, "startedAt" | "endedAt">): string
 }
 
 /** The one sentence at the top of the campaign page. */
-export function statusSentence(c: Pick<Campaign, "status" | "endsAt">, reports: readonly Pick<Report, "verdict" | "reviewedBy">[], now: number): string {
+export function statusSentence(c: Pick<Campaign, "status" | "endsAt">, reports: readonly ReportLike[], now: number): string {
   const live = isLive(c, now);
   const start = live ? "Your campaign is live." : "Your campaign has ended.";
   if (reports.length === 0) {
     return live ? `${start} No bug reports yet. They appear here as soon as a tester sends one.` : `${start} It received no bug reports.`;
   }
-  const needs = reports.filter((r) => r.verdict === "INCONCLUSIVE" && r.reviewedBy !== "developer").length;
-  const checking = reports.filter((r) => r.verdict === "PENDING").length;
+  const groups = groupReports(reports, live);
+  const needs = groups.needsYou.length;
+  const checking = groups.inProgress.filter((r) => r.verdict === "PENDING").length;
   const parts = [`${plural(reports.length, "report")} so far`];
   if (needs) parts.push(`${needs} ${needs === 1 ? "needs" : "need"} your decision`);
   else if (checking) parts.push(`${checking} being checked by the agent`);
@@ -492,7 +494,14 @@ export async function loadCampaign(net: Net, id: string): Promise<CampaignBundle
 /** Turns a failed review call into something the developer can act on. */
 export function reviewErrorText(status: number, apiMessage: string): string {
   if (status === 401) return "That developer key does not belong to this campaign. Check you pasted the whole key.";
-  if (status === 409) return "This report was already decided. Reload the page to see the result.";
+  if (status === 409) {
+    // The API says why: already decided, the campaign is no longer active, or the agent never checked the report.
+    if (!apiMessage || /only unreviewed INCONCLUSIVE/i.test(apiMessage) || /^409\b/.test(apiMessage)) {
+      return "This report was already decided. Reload the page to see the result.";
+    }
+    const s = apiMessage.trim();
+    return `${s.charAt(0).toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? "" : "."} Nothing was paid or charged.`;
+  }
   if (status === 400) return `The API refused the decision: ${apiMessage}.`;
   if (status === 429) return "Too many requests. Wait a minute and try again.";
   return `The decision did not go through (${apiMessage}). Nothing was paid or charged; try again.`;

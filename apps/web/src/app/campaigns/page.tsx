@@ -6,6 +6,7 @@ import { Loading, PageFrame, Problem } from "@/components/campaign/page-states";
 import { EndsAt } from "@/components/campaign/time";
 import { apiGet, appHost, isLive, listSentence, sortCampaigns, type Campaign, type Report } from "@/lib/developer-api";
 import { parseNet, withNet, type Net } from "@/lib/network";
+import { groupReports } from "@/lib/reports";
 
 export const metadata: Metadata = { title: "Campaigns" };
 
@@ -31,14 +32,15 @@ async function CampaignList({ searchParams }: Pick<PageProps<"/campaigns">, "sea
       </Problem>
     );
   }
-  // Count reports waiting for a decision per campaign. A failed count shows as unknown rather than as zero.
+  // Count reports waiting for a decision per campaign, the same way the campaign page groups them: never-checked
+  // reports and reports on ended campaigns do not count. A failed count shows as unknown rather than as zero.
+  const now = Date.now();
   const rows: Row[] = await Promise.all(
     campaigns.map(async (c) => {
       const reports = await apiGet<Report[]>(net, `/api/campaigns/${encodeURIComponent(c.id)}/reports`).catch(() => null);
-      return { ...c, waiting: reports ? reports.filter((r) => r.verdict === "INCONCLUSIVE" && r.reviewedBy !== "developer").length : null };
+      return { ...c, waiting: reports ? groupReports(reports, isLive(c, now)).needsYou.length : null };
     }),
   );
-  const now = Date.now();
   const sorted = sortCampaigns(rows, now);
   const waiting = rows.reduce((t, r) => t + (r.waiting ?? 0), 0);
 

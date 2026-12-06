@@ -16,6 +16,8 @@ export type ReportLike = {
   /** What the campaign's payout table says this report's severity is worth. */
   tableUsdc?: number;
   moneyError?: string;
+  /** What the agent recorded while checking; absent when it never ran the check. */
+  evidence?: unknown;
 };
 
 export type Tone = "ok" | "no" | "wait" | "info" | "mute";
@@ -52,7 +54,7 @@ export const usdcText = (n: number) => `${amountText(n)} USDC`;
 const usdc = usdcText;
 
 /** One sentence a first-time developer can act on: what the agent found and what happened to the money. */
-export function plainOutcome(r: ReportLike): string {
+export function plainOutcome(r: ReportLike, live = true): string {
   switch (r.verdict) {
     case "PENDING":
       return "The agent is repeating the tester's steps in its own browser. This usually takes under a minute.";
@@ -68,23 +70,64 @@ export function plainOutcome(r: ReportLike): string {
       return r.reviewedBy === "developer"
         ? "You rejected this report. The tester lost 0.10 USDC of their bond."
         : "The agent repeated the steps and the app worked. The tester lost 0.10 USDC of their bond.";
-    case "INCONCLUSIVE":
-      return r.reviewedBy === "developer"
-        ? "Your decision is being applied."
-        : "The agent could not tell if this is a bug. Nobody has been charged or paid until you decide.";
+    case "INCONCLUSIVE": {
+      const notChecked = notCheckedReason(r);
+      if (notChecked) return `Not checked: ${notChecked}. No fee was charged and the tester was neither paid nor slashed.`;
+      if (r.reviewedBy === "developer") {
+        return live
+          ? "Your decision is being applied."
+          : "You sent a decision, but the campaign has ended and it was not applied. The tester was neither paid nor slashed.";
+      }
+      return live
+        ? "The agent could not tell if this is a bug. Nobody has been charged or paid until you decide."
+        : "The agent could not tell if this is a bug, and the campaign ended before anyone decided. The tester was neither paid nor slashed.";
+    }
     case "DUPLICATE":
       return "A real bug, but another report was paid for it first. Nothing was charged for this one.";
   }
 }
 
+/**
+ * Why an undecided report was never checked by the agent, in words, or null when it was checked. The agent writes
+ * "Not verified: <why>. No fee charged." when the campaign had ended or run dry, and "Agent could not verify (...)"
+ * when it failed itself; neither leaves any evidence.
+ */
+export function notCheckedReason(r: Pick<ReportLike, "verdict" | "reason" | "reviewedBy" | "evidence">): string | null {
+  if (r.verdict !== "INCONCLUSIVE") return null;
+  const reason = (r.reason ?? "").trim();
+  if (/^Not verified: campaign has ended/i.test(reason)) return "the campaign had already ended when it arrived";
+  if (/^Not verified: campaign budget is used up/i.test(reason)) return "the campaign budget was used up when it arrived";
+  const other = /^Not verified:\s*(.+?)\.?(?:\s*No fee charged\.?)?$/i.exec(reason);
+  if (other) return other[1].charAt(0).toLowerCase() + other[1].slice(1);
+  if (/^Agent could not verify/i.test(reason)) return "the agent failed while checking it";
+  if (r.reviewedBy !== "developer" && !r.evidence) return "the agent has no record of checking it";
+  return null;
+}
+
+/** The short label next to a report. Differs from the verdict only for undecided reports nobody can act on any more. */
+export function reportLabel(r: ReportLike, live = true): { label: string; tone: Tone } {
+  if (r.verdict === "INCONCLUSIVE") {
+    if (notCheckedReason(r)) return { label: "Not checked", tone: "mute" };
+    if (!live) return { label: r.reviewedBy === "developer" ? "Decision not applied" : "Not decided", tone: "mute" };
+  }
+  return { label: VERDICT_LABEL[r.verdict], tone: VERDICT_TONE[r.verdict] };
+}
+
 export type ReportGroups<T extends ReportLike> = { needsYou: T[]; inProgress: T[]; settled: T[] };
 
-/** Groups reports by what the developer has to do about them, in the order they should read the page. */
-export function groupReports<T extends ReportLike>(reports: readonly T[]): ReportGroups<T> {
+/**
+ * Groups reports by what the developer has to do about them, in the order they should read the page. Only an
+ * undecided report that the agent really checked, on a campaign that is still live, needs the developer: a decision on
+ * anything else would pay or slash for a report nobody checked, or fail because the escrow has closed.
+ */
+export function groupReports<T extends ReportLike>(reports: readonly T[], live = true): ReportGroups<T> {
   const groups: ReportGroups<T> = { needsYou: [], inProgress: [], settled: [] };
   for (const r of reports) {
-    if (r.verdict === "INCONCLUSIVE" && r.reviewedBy !== "developer") groups.needsYou.push(r);
-    else if (r.verdict === "PENDING" || r.verdict === "INCONCLUSIVE") groups.inProgress.push(r);
+    if (r.verdict === "INCONCLUSIVE") {
+      if (r.reviewedBy === "developer") (live ? groups.inProgress : groups.settled).push(r);
+      else if (live && !notCheckedReason(r)) groups.needsYou.push(r);
+      else groups.settled.push(r);
+    } else if (r.verdict === "PENDING") groups.inProgress.push(r);
     else groups.settled.push(r);
   }
   return groups;
