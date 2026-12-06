@@ -342,7 +342,7 @@ app.get('/api/agent/pnl', async (c) => {
 });
 
 // ---------------------------------------------------------------- start
-for (const f of ['001_init.sql', '002_harden.sql', '003_tester_keys.sql', '004_report_money.sql', '005_rail.sql']) await migrate(await readFile(new URL(`../sql/${f}`, import.meta.url), 'utf8'));
+for (const f of ['001_init.sql', '002_harden.sql', '003_tester_keys.sql', '004_report_money.sql', '005_rail.sql', '006_session_pass.sql']) await migrate(await readFile(new URL(`../sql/${f}`, import.meta.url), 'utf8'));
 const port = Number(process.env.API_PORT || 18790);
 // Loopback by default: a reverse proxy (Caddy) is the only public door. Set API_HOST=0.0.0.0 to expose it directly.
 const hostname = process.env.API_HOST || '127.0.0.1';
