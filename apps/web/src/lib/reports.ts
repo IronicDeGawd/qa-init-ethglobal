@@ -18,6 +18,8 @@ export type ReportLike = {
   /** The report fee really charged to the developer's budget: 0 when none, undefined when unknown. */
   feeUsdc?: number;
   moneyError?: string;
+  /** The payout transaction, when a payment to the tester went through. */
+  payoutTx?: string;
   /** What the agent recorded while checking; absent when it never ran the check. */
   evidence?: unknown;
   /** A pending report the agent is never going to finish (campaign ended, or far too old). */
@@ -68,19 +70,24 @@ export function plainOutcome(r: ReportLike, live = true): string {
         ? "The agent did not finish checking this report, so it has no verdict and the tester was not paid."
         : "The agent is repeating the tester's steps in its own browser. This usually takes under a minute.";
     case "REPRODUCED": {
-      if (r.moneyError) return "The agent saw the bug, but the payment did not go through. It needs a manual look.";
-      if (!r.paidUsdc) return `The agent saw the bug, but the budget was used up, so the tester was not paid.${feeClause(r)}`;
+      // Check the payout itself first: a failed report fee must not hide a payment that went through.
+      if (moneyFailed(r, "payout") && !r.payoutTx) return "The agent saw the bug, but the payment did not go through. It needs a manual look.";
+      const feeFailed = moneyFailed(r, "report fee") ? " The check fee could not be charged; it needs a manual look." : "";
+      if (!r.paidUsdc) return `The agent saw the bug, but the budget was used up, so the tester was not paid.${feeClause(r)}${feeFailed}`;
       const capped = r.tableUsdc != null && toMicro(r.paidUsdc) < toMicro(r.tableUsdc);
       return `The agent saw the bug too. The tester was paid ${usdc(r.paidUsdc)} from your budget${
         r.reviewedBy === "developer" ? " after your review" : ""
-      }.${capped ? ` That is less than the ${usdc(r.tableUsdc!)} in your payout table, because the budget was running low.` : ""}${feeClause(r)}`;
+      }.${capped ? ` That is less than the ${usdc(r.tableUsdc!)} in your payout table, because the budget was running low.` : ""}${feeClause(r)}${feeFailed}`;
     }
-    case "NOT_REPRODUCED":
-      return `${
-        r.reviewedBy === "developer"
-          ? "You rejected this report. The tester lost 0.10 USDC of their bond."
-          : "The agent repeated the steps and the app worked. The tester lost 0.10 USDC of their bond."
-      }${feeClause(r)}`;
+    case "NOT_REPRODUCED": {
+      const who = r.reviewedBy === "developer" ? "You rejected this report." : "The agent repeated the steps and the app worked.";
+      const bond = bondTaken(r)
+        ? " The tester lost 0.10 USDC of their bond."
+        : /nothing to slash/i.test(r.reason ?? "")
+          ? " The tester had already withdrawn their bond, so nothing was taken; they are blocked from new sessions instead."
+          : " Taking 0.10 USDC of the tester's bond did not go through; it needs a manual look.";
+      return `${who}${bond}${feeClause(r)}`;
+    }
     case "INCONCLUSIVE": {
       const notChecked = notCheckedReason(r);
       if (notChecked) return `Not checked: ${notChecked}. No fee was charged and the tester was neither paid nor slashed.`;
@@ -105,9 +112,14 @@ export function plainOutcome(r: ReportLike, live = true): string {
   }
 }
 
+/** True when the agent's money error says this step failed. It writes "report fee: …", "payout: …" or "slash: …", joined by "; ". */
+export function moneyFailed(r: Pick<ReportLike, "moneyError">, step: "report fee" | "payout" | "slash"): boolean {
+  return new RegExp(`(^|;\\s*)${step}:`, "i").test(r.moneyError ?? "");
+}
+
 /** True when a rejected report really cost the tester part of their bond (not when it was withdrawn or the slash failed). */
 export function bondTaken(r: Pick<ReportLike, "verdict" | "reason" | "moneyError">): boolean {
-  return r.verdict === "NOT_REPRODUCED" && !/nothing to slash/i.test(r.reason ?? "") && !/(^|;\s*)slash:/i.test(r.moneyError ?? "");
+  return r.verdict === "NOT_REPRODUCED" && !/nothing to slash/i.test(r.reason ?? "") && !moneyFailed(r, "slash");
 }
 
 /** Every money movement for one report, in short sentences, for the foot of its evidence. */

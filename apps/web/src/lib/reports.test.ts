@@ -5,6 +5,7 @@ import {
   bondTaken,
   decimalsFor,
   moneySummary,
+  moneyFailed,
   groupReports,
   notCheckedReason,
   plainOutcome,
@@ -123,6 +124,24 @@ test("plainOutcome says who was paid and how much for a reproduced bug", () => {
 test("plainOutcome is honest when a reproduced bug was not paid", () => {
   assert.match(plainOutcome(r({ verdict: "REPRODUCED", paidUsdc: 0 })), /budget was used up/);
   assert.match(plainOutcome(r({ verdict: "REPRODUCED", paidUsdc: 3, moneyError: "payout: reverted" })), /did not go through/);
+});
+
+test("a failed report fee does not hide a payout that went through (testnet r_ad1eab0e998ac61a)", () => {
+  const s = plainOutcome(r({ verdict: "REPRODUCED", paidUsdc: 3, tableUsdc: 3, payoutTx: "0.0.1@1.2", moneyError: "report fee: CONTRACT_REVERT_EXECUTED" }));
+  assert.match(s, /^The agent saw the bug too\. The tester was paid 3\.00 USDC/);
+  assert.match(s, /check fee could not be charged/);
+  assert.match(plainOutcome(r({ verdict: "REPRODUCED", paidUsdc: 0, moneyError: "report fee: x; payout: injected fault: payout" })), /did not go through/);
+  assert.equal(moneyFailed(r({ moneyError: "report fee: x; slash: y" }), "slash"), true);
+  assert.equal(moneyFailed(r({ moneyError: "report fee: x" }), "payout"), false);
+  assert.equal(moneyFailed(r({}), "report fee"), false);
+});
+
+test("plainOutcome says the bond was lost only when it really was", () => {
+  assert.match(plainOutcome(r({ verdict: "NOT_REPRODUCED" })), /lost 0\.10 USDC of their bond/);
+  const withdrawn = plainOutcome(r({ verdict: "NOT_REPRODUCED", reason: "x (bond was withdrawn before the verdict: nothing to slash, tester blocked)" }));
+  assert.match(withdrawn, /already withdrawn their bond, so nothing was taken/);
+  assert.doesNotMatch(withdrawn, /lost/);
+  assert.match(plainOutcome(r({ verdict: "NOT_REPRODUCED", moneyError: "slash: reverted" })), /did not go through/);
 });
 
 test("plainOutcome separates the agent's rejection from the developer's", () => {
