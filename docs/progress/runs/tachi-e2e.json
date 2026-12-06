@@ -1,0 +1,556 @@
+{
+  "network": "tachi-signet",
+  "chainId": "1413695561",
+  "mode": "send",
+  "startedAt": "2026-12-06T12:19:49.383Z",
+  "appUrl": "https://shop.35-154-253-246.sslip.io/",
+  "deployment": {
+    "token": "0xdf05702d13e06a0f6e78b40de297c05707c73d56",
+    "escrow": "0x6b71a9400da60a58b633641a13db04bfddf74cff",
+    "links": {
+      "token": "https://signet.tachibtcscan.com/evm/contract/0xdf05702d13e06a0f6e78b40de297c05707c73d56",
+      "escrow": "https://signet.tachibtcscan.com/evm/contract/0x6b71a9400da60a58b633641a13db04bfddf74cff",
+      "agent": "https://signet.tachibtcscan.com/address/e294dba51b24721d4c36e62b6becbd5ec1b36dc034736a0930668326c4f71afd"
+    }
+  },
+  "roles": {
+    "agent": {
+      "evm": "0x2bf7d4c59e2a96697e97082877ca13733a74cf2b",
+      "pubKey": "e294dba51b24721d4c36e62b6becbd5ec1b36dc034736a0930668326c4f71afd",
+      "account": "https://signet.tachibtcscan.com/address/e294dba51b24721d4c36e62b6becbd5ec1b36dc034736a0930668326c4f71afd"
+    },
+    "developer": {
+      "evm": "0x013004d73a5063fbacee3852de1e7f7c9c654ea3",
+      "pubKey": "9e048c1b19c9f11255696f70419644a1a7038ac4dec3c9c5d82ee2337b153e83",
+      "account": "https://signet.tachibtcscan.com/address/9e048c1b19c9f11255696f70419644a1a7038ac4dec3c9c5d82ee2337b153e83"
+    },
+    "tester": {
+      "evm": "0xc785c57e26e48557e7b7cb3e1ff253febcd7e708",
+      "pubKey": "7797abef7887f466c138ac8019eba33521dbcf3beeaee1c48f9f127a9b2db286",
+      "account": "https://signet.tachibtcscan.com/address/7797abef7887f466c138ac8019eba33521dbcf3beeaee1c48f9f127a9b2db286"
+    },
+    "treasury": {
+      "evm": "0x4661f87f20dd65cc20006e0c43d0ec60049a6414",
+      "pubKey": "36f1a1d728713796f857168b541fdaaee4cd6fe0aa5a6556695bc1781d238a0f",
+      "account": "https://signet.tachibtcscan.com/address/36f1a1d728713796f857168b541fdaaee4cd6fe0aa5a6556695bc1781d238a0f"
+    }
+  },
+  "keySource": "mnemonic",
+  "verifier": "verifyReport (Playwright + Claude, direct API)",
+  "preflight": [
+    {
+      "name": "escrow.agent() is the recorded agent",
+      "ok": true,
+      "detail": "0x2bf7d4c59e2a96697e97082877ca13733a74cf2b"
+    },
+    {
+      "name": "escrow.token() is the recorded token",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "escrow.treasury() is the recorded treasury",
+      "ok": true,
+      "detail": "0x4661f87f20dd65cc20006e0c43d0ec60049a6414"
+    },
+    {
+      "name": "simulated: the agent may mint test USDC to the developer",
+      "ok": true,
+      "detail": "gas 51183"
+    },
+    {
+      "name": "simulated: the tester calling payout is refused",
+      "ok": true,
+      "detail": "NotAgent"
+    },
+    {
+      "name": "agent holds at least 1000 sats for gas",
+      "ok": true,
+      "detail": "95101 sats, 18.35 tUSDC  https://signet.tachibtcscan.com/address/e294dba51b24721d4c36e62b6becbd5ec1b36dc034736a0930668326c4f71afd"
+    },
+    {
+      "name": "developer holds at least 500 sats for gas",
+      "ok": true,
+      "detail": "1500 sats, 0 tUSDC  https://signet.tachibtcscan.com/address/9e048c1b19c9f11255696f70419644a1a7038ac4dec3c9c5d82ee2337b153e83"
+    },
+    {
+      "name": "tester holds at least 400 sats for gas",
+      "ok": true,
+      "detail": "1500 sats, 1 tUSDC  https://signet.tachibtcscan.com/address/7797abef7887f466c138ac8019eba33521dbcf3beeaee1c48f9f127a9b2db286"
+    }
+  ],
+  "txs": [
+    {
+      "step": "mint test USDC to developer",
+      "hash": "0b7fb62516091d40dad884a25298b08019a2fa7923fdc26a6ebf21dd70748fff",
+      "link": "https://signet.tachibtcscan.com/tx/0b7fb62516091d40dad884a25298b08019a2fa7923fdc26a6ebf21dd70748fff",
+      "status": "SUCCESS",
+      "revert": null,
+      "gasUsed": 51183,
+      "feeSats": 52,
+      "height": 2105740,
+      "events": [
+        {
+          "event": "Transfer",
+          "args": {
+            "from": "0x0000000000000000000000000000000000000000",
+            "to": "0x013004d73a5063fBaCEE3852DE1e7f7C9C654eA3",
+            "value": "10000000"
+          }
+        }
+      ]
+    },
+    {
+      "step": "developer: approve budget",
+      "hash": "953d7099adc77977658e7f0b0dc307503319067518a341b371270d4947d7b5e9",
+      "link": "https://signet.tachibtcscan.com/tx/953d7099adc77977658e7f0b0dc307503319067518a341b371270d4947d7b5e9",
+      "status": "SUCCESS",
+      "revert": null,
+      "gasUsed": 46115,
+      "feeSats": 47,
+      "height": 2105741,
+      "events": [
+        {
+          "event": "Approval",
+          "args": {
+            "owner": "0x013004d73a5063fBaCEE3852DE1e7f7C9C654eA3",
+            "spender": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "value": "10000000"
+          }
+        }
+      ]
+    },
+    {
+      "step": "developer: createCampaign 10 tUSDC",
+      "hash": "01f7d640af96e338ce2da4dee866e7c77f10f645ce7a6271a36994742369dc77",
+      "link": "https://signet.tachibtcscan.com/tx/01f7d640af96e338ce2da4dee866e7c77f10f645ce7a6271a36994742369dc77",
+      "status": "SUCCESS",
+      "revert": null,
+      "gasUsed": 107469,
+      "feeSats": 108,
+      "height": 2105742,
+      "events": [
+        {
+          "event": "Transfer",
+          "args": {
+            "from": "0x013004d73a5063fBaCEE3852DE1e7f7C9C654eA3",
+            "to": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "value": "10000000"
+          }
+        },
+        {
+          "event": "CampaignCreated",
+          "args": {
+            "id": "2",
+            "developer": "0x013004d73a5063fBaCEE3852DE1e7f7C9C654eA3",
+            "budget": "10000000",
+            "endsAt": "1797164402"
+          }
+        }
+      ]
+    },
+    {
+      "step": "tester: approve bond",
+      "hash": "def4c0c0cf91e76b3d67b7f2a8051f0a392454803b7714b5267c1584cf8eb222",
+      "link": "https://signet.tachibtcscan.com/tx/def4c0c0cf91e76b3d67b7f2a8051f0a392454803b7714b5267c1584cf8eb222",
+      "status": "SUCCESS",
+      "revert": null,
+      "gasUsed": 46115,
+      "feeSats": 47,
+      "height": 2105743,
+      "events": [
+        {
+          "event": "Approval",
+          "args": {
+            "owner": "0xC785c57e26E48557E7B7Cb3e1ff253fEBcd7e708",
+            "spender": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "value": "500000"
+          }
+        }
+      ]
+    },
+    {
+      "step": "tester: stakeBond 0.5 tUSDC",
+      "hash": "7f856749201da5312238fc227dfc5ed196b6abeb7396ded0bda616d086965421",
+      "link": "https://signet.tachibtcscan.com/tx/7f856749201da5312238fc227dfc5ed196b6abeb7396ded0bda616d086965421",
+      "status": "SUCCESS",
+      "revert": null,
+      "gasUsed": 62367,
+      "feeSats": 63,
+      "height": 2105744,
+      "events": [
+        {
+          "event": "Transfer",
+          "args": {
+            "from": "0xC785c57e26E48557E7B7Cb3e1ff253fEBcd7e708",
+            "to": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "value": "500000"
+          }
+        },
+        {
+          "event": "BondStaked",
+          "args": {
+            "tester": "0xC785c57e26E48557E7B7Cb3e1ff253fEBcd7e708",
+            "amount": "500000",
+            "total": "500000"
+          }
+        }
+      ]
+    },
+    {
+      "step": "agent: chargeReportFee 0.05",
+      "hash": "07c693f6095ee12baa95306dc7942cd52198256418454ad70cbae72f5e7f8d55",
+      "link": "https://signet.tachibtcscan.com/tx/07c693f6095ee12baa95306dc7942cd52198256418454ad70cbae72f5e7f8d55",
+      "status": "SUCCESS",
+      "revert": null,
+      "gasUsed": 69470,
+      "feeSats": 70,
+      "height": 2105746,
+      "events": [
+        {
+          "event": "Transfer",
+          "args": {
+            "from": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "to": "0x4661f87f20Dd65Cc20006E0C43d0Ec60049a6414",
+            "value": "50000"
+          }
+        },
+        {
+          "event": "ReportFee",
+          "args": {
+            "id": "2",
+            "fee": "50000",
+            "reportHash": "0x9c2ae18cdff33378a724d8df5e537089c7cd9cbffb8b912a5d7ce7235cb8c991"
+          }
+        }
+      ]
+    },
+    {
+      "step": "agent: payout 2 tUSDC (+10% fee)",
+      "hash": "116809ead5e3a0ab1fa0830d0efc76210953a764e6aa372aea66b63712f9d58b",
+      "link": "https://signet.tachibtcscan.com/tx/116809ead5e3a0ab1fa0830d0efc76210953a764e6aa372aea66b63712f9d58b",
+      "status": "SUCCESS",
+      "revert": null,
+      "gasUsed": 87053,
+      "feeSats": 88,
+      "height": 2105749,
+      "events": [
+        {
+          "event": "Transfer",
+          "args": {
+            "from": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "to": "0xC785c57e26E48557E7B7Cb3e1ff253fEBcd7e708",
+            "value": "2000000"
+          }
+        },
+        {
+          "event": "Transfer",
+          "args": {
+            "from": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "to": "0x4661f87f20Dd65Cc20006E0C43d0Ec60049a6414",
+            "value": "200000"
+          }
+        },
+        {
+          "event": "Payout",
+          "args": {
+            "id": "2",
+            "tester": "0xC785c57e26E48557E7B7Cb3e1ff253fEBcd7e708",
+            "amount": "2000000",
+            "fee": "200000",
+            "verdictHash": "0xae5ac2dc16eba85cb79ba8c80f8f1cfe5dabb8a661268e8a489ea580325b8479"
+          }
+        }
+      ]
+    },
+    {
+      "step": "agent: chargeReportFee 0.05",
+      "hash": "682335f078fa1194764307ad742885d892444bbacb66ed936f6f6fab7c07c77c",
+      "link": "https://signet.tachibtcscan.com/tx/682335f078fa1194764307ad742885d892444bbacb66ed936f6f6fab7c07c77c",
+      "status": "SUCCESS",
+      "revert": null,
+      "gasUsed": 52370,
+      "feeSats": 53,
+      "height": 2105750,
+      "events": [
+        {
+          "event": "Transfer",
+          "args": {
+            "from": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "to": "0x4661f87f20Dd65Cc20006E0C43d0Ec60049a6414",
+            "value": "50000"
+          }
+        },
+        {
+          "event": "ReportFee",
+          "args": {
+            "id": "2",
+            "fee": "50000",
+            "reportHash": "0x93b0869de56729da204461cc8e2f3d3dd8bcc61826ec4f53855dd219b340bd1d"
+          }
+        }
+      ]
+    },
+    {
+      "step": "agent: slash 0.10 of the bond",
+      "hash": "59dab6f28a58c089d7fe929a68147dc8bd5d1a01647dcf29b4b691942901b96d",
+      "link": "https://signet.tachibtcscan.com/tx/59dab6f28a58c089d7fe929a68147dc8bd5d1a01647dcf29b4b691942901b96d",
+      "status": "SUCCESS",
+      "revert": null,
+      "gasUsed": 45427,
+      "feeSats": 46,
+      "height": 2105753,
+      "events": [
+        {
+          "event": "Transfer",
+          "args": {
+            "from": "0x6b71A9400Da60a58B633641A13dB04BfdDf74Cff",
+            "to": "0x4661f87f20Dd65Cc20006E0C43d0Ec60049a6414",
+            "value": "100000"
+          }
+        },
+        {
+          "event": "Slashed",
+          "args": {
+            "tester": "0xC785c57e26E48557E7B7Cb3e1ff253fEBcd7e708",
+            "amount": "100000",
+            "verdictHash": "0xd0ef480e678f7897f78b39938178097d296e7d3778cdf63814ee9575e40bbd13"
+          }
+        }
+      ]
+    },
+    {
+      "step": "REJECTED: tester calls payout",
+      "hash": "4df8615b1ecf02542bf6feee4a47689baa6b6960191fa430745cdbea4a9c79fc",
+      "link": "https://signet.tachibtcscan.com/tx/4df8615b1ecf02542bf6feee4a47689baa6b6960191fa430745cdbea4a9c79fc",
+      "status": "REVERTED",
+      "revert": "NotAgent",
+      "gasUsed": 22732,
+      "feeSats": 23,
+      "height": 2105754,
+      "events": []
+    }
+  ],
+  "reports": [
+    {
+      "id": "tachi-e2e-20261206T121949-real",
+      "kind": "real",
+      "report": {
+        "title": "Checkout breaks with a coupon and 3 items",
+        "expected": "Total is shown with the discount applied",
+        "actual": "Clicking Checkout shows no total and the page throws an error"
+      },
+      "verdict": "REPRODUCED",
+      "severity": "medium",
+      "reason": "After adding 3 items, entering WELCOME5 and clicking Checkout, the agent saw no total displayed and the same 'rate' TypeError as reported, with no data loss and a workaround likely available (dropping the coupon).",
+      "assumed": false,
+      "reportHash": "9c2ae18cdff33378a724d8df5e537089c7cd9cbffb8b912a5d7ce7235cb8c991",
+      "verdictHash": "ae5ac2dc16eba85cb79ba8c80f8f1cfe5dabb8a661268e8a489ea580325b8479",
+      "verdictMsg": {
+        "reportId": "tachi-e2e-20261206T121949-real",
+        "campaign": 2,
+        "verdict": "REPRODUCED",
+        "severity": "medium",
+        "reason": "After adding 3 items, entering WELCOME5 and clicking Checkout, the agent saw no total displayed and the same 'rate' TypeError as reported, with no data loss and a workaround likely available (dropping the coupon).",
+        "reportHash": "9c2ae18cdff33378a724d8df5e537089c7cd9cbffb8b912a5d7ce7235cb8c991",
+        "evidenceHash": "226844f794f233c3218a8e12fd0afb632af56d40f29c21e15c69eecd00a687fa",
+        "at": "2026-12-06T12:20:37.538Z"
+      },
+      "rrwebEvents": 31,
+      "testerErrors": [
+        "Cannot read properties of undefined (reading 'rate')"
+      ],
+      "evidence": {
+        "timeline": [
+          "navigate /",
+          "click <button id=\"add\" data-price=\"4\">Add to cart",
+          "click <button id=\"add-holo\" data-price=\"6\">Add holo",
+          "click <button id=\"add\" data-price=\"4\">Add to cart",
+          "type \"WELCOME5\" into <input id=\"coupon\" placeholder=\"code\"> (inside \"Coupon\")",
+          "click <button id=\"checkout\">Checkout"
+        ],
+        "steps": [
+          {
+            "action": "goto",
+            "url": "/"
+          },
+          {
+            "action": "click",
+            "selector": "#add"
+          },
+          {
+            "action": "click",
+            "selector": "#add-holo"
+          },
+          {
+            "action": "click",
+            "selector": "#add"
+          },
+          {
+            "action": "fill",
+            "selector": "input[placeholder=\"code\"]",
+            "value": "WELCOME5"
+          },
+          {
+            "action": "click",
+            "selector": "#checkout"
+          }
+        ],
+        "expect": "After clicking Checkout with 3 items in the cart and coupon WELCOME5 applied, no total with the discount is displayed and the page throws a JavaScript error: \"Cannot read properties of undefined (reading 'rate')\".",
+        "runLog": [
+          "ok: goto /",
+          "ok: click #add",
+          "ok: click #add-holo",
+          "ok: click #add",
+          "ok: fill input[placeholder=\"code\"] value=\"WELCOME5\"",
+          "ok: click #checkout"
+        ],
+        "errors": [
+          "Cannot read properties of undefined (reading 'rate')"
+        ],
+        "finalUrl": "https://shop.35-154-253-246.sslip.io/",
+        "visible": "ShopAboutNewsletter\nSticker Shop\nSticker pack — $4\nAdd to cart\nHolo sticker — $6\nAdd holo\nLaptop skin — $12\nAdd skin\n\nItems: 3 Clear cart\n\nCoupon \n\nCheckout",
+        "models": [
+          "claude-sonnet-5-5",
+          "claude-haiku-5-5"
+        ]
+      },
+      "llmCostUsd": 0.020560000000000002,
+      "settlement": "https://signet.tachibtcscan.com/tx/116809ead5e3a0ab1fa0830d0efc76210953a764e6aa372aea66b63712f9d58b"
+    },
+    {
+      "id": "tachi-e2e-20261206T121949-fake",
+      "kind": "fake",
+      "report": {
+        "title": "Add to cart does nothing",
+        "expected": "Item count goes up",
+        "actual": "Clicking Add to cart leaves Items at 0 and the total is $0"
+      },
+      "verdict": "NOT_REPRODUCED",
+      "severity": null,
+      "reason": "After the replay clicked Add to cart and Add skin, the page shows Items: 2 and Total: $16.00, so the cart updated as expected and the reported $0 total did not occur.",
+      "assumed": false,
+      "reportHash": "93b0869de56729da204461cc8e2f3d3dd8bcc61826ec4f53855dd219b340bd1d",
+      "verdictHash": "d0ef480e678f7897f78b39938178097d296e7d3778cdf63814ee9575e40bbd13",
+      "verdictMsg": {
+        "reportId": "tachi-e2e-20261206T121949-fake",
+        "campaign": 2,
+        "verdict": "NOT_REPRODUCED",
+        "severity": null,
+        "reason": "After the replay clicked Add to cart and Add skin, the page shows Items: 2 and Total: $16.00, so the cart updated as expected and the reported $0 total did not occur.",
+        "reportHash": "93b0869de56729da204461cc8e2f3d3dd8bcc61826ec4f53855dd219b340bd1d",
+        "evidenceHash": "0609022846efdcc78282eec71f7e26a4155918f240a3701c78447e1d78cf249e",
+        "at": "2026-12-06T12:20:56.334Z"
+      },
+      "rrwebEvents": 22,
+      "testerErrors": [],
+      "evidence": {
+        "timeline": [
+          "navigate /",
+          "click <button id=\"add\" data-price=\"4\">Add to cart",
+          "click <button id=\"add-skin\" data-price=\"12\">Add skin",
+          "click <button id=\"checkout\">Checkout"
+        ],
+        "steps": [
+          {
+            "action": "goto",
+            "url": "/"
+          },
+          {
+            "action": "click",
+            "selector": "#add"
+          },
+          {
+            "action": "click",
+            "selector": "#add-skin"
+          },
+          {
+            "action": "click",
+            "selector": "#checkout"
+          }
+        ],
+        "expect": "After clicking Add to cart and Add skin, the Items count stays at 0 and the total stays at $0 instead of increasing (the $4 and $12 items should be reflected). Checkout is then clicked with an empty cart.",
+        "runLog": [
+          "ok: goto /",
+          "ok: click #add",
+          "ok: click #add-skin",
+          "ok: click #checkout"
+        ],
+        "errors": [],
+        "finalUrl": "https://shop.35-154-253-246.sslip.io/",
+        "visible": "ShopAboutNewsletter\nSticker Shop\nSticker pack — $4\nAdd to cart\nHolo sticker — $6\nAdd holo\nLaptop skin — $12\nAdd skin\n\nItems: 2 Clear cart\n\nCoupon \n\nCheckout\n\nTotal: $16.00",
+        "models": [
+          "claude-sonnet-5-5",
+          "claude-haiku-5-5"
+        ]
+      },
+      "llmCostUsd": 0.015574,
+      "settlement": "https://signet.tachibtcscan.com/tx/59dab6f28a58c089d7fe929a68147dc8bd5d1a01647dcf29b4b691942901b96d"
+    }
+  ],
+  "checks": [
+    {
+      "name": "real bug is REPRODUCED",
+      "ok": true,
+      "detail": "After adding 3 items, entering WELCOME5 and clicking Checkout, the agent saw no total displayed and the same 'rate' TypeError as reported, with no data loss and a workaround likely available (dropping the coupon)."
+    },
+    {
+      "name": "fake report is NOT_REPRODUCED",
+      "ok": true,
+      "detail": "After the replay clicked Add to cart and Add skin, the page shows Items: 2 and Total: $16.00, so the cart updated as expected and the reported $0 total did not occur."
+    },
+    {
+      "name": "campaign belongs to the developer",
+      "ok": true,
+      "detail": "0x013004d73a5063fbacee3852de1e7f7c9c654ea3"
+    },
+    {
+      "name": "tester wallet = before + minted - bond + payout",
+      "ok": true,
+      "detail": "2.5 tUSDC"
+    },
+    {
+      "name": "tester bond = before + stake - slashes",
+      "ok": true,
+      "detail": "0.4 tUSDC"
+    },
+    {
+      "name": "treasury got the report fees, the 10% payout fee and the slash",
+      "ok": true,
+      "detail": "+0.4 tUSDC"
+    },
+    {
+      "name": "campaign budget = funded - fees - payout - 10%",
+      "ok": true,
+      "detail": "7.7 tUSDC left"
+    },
+    {
+      "name": "a non-agent payout is refused on-chain (NotAgent)",
+      "ok": true,
+      "detail": "https://signet.tachibtcscan.com/tx/4df8615b1ecf02542bf6feee4a47689baa6b6960191fa430745cdbea4a9c79fc"
+    }
+  ],
+  "campaignId": 2,
+  "rejected": {
+    "step": "tester calls payout(campaign, tester, 1 tUSDC)",
+    "status": "REVERTED",
+    "revert": "NotAgent",
+    "link": "https://signet.tachibtcscan.com/tx/4df8615b1ecf02542bf6feee4a47689baa6b6960191fa430745cdbea4a9c79fc"
+  },
+  "final": {
+    "testerUsdc": 2500000,
+    "testerBond": 400000,
+    "treasuryUsdc": 650000,
+    "campaign": {
+      "developer": "0x013004d73a5063fbacee3852de1e7f7c9c654ea3",
+      "remaining": 7700000,
+      "paidOut": 2000000,
+      "fees": 300000,
+      "endsAt": 1797164402,
+      "status": 1
+    }
+  },
+  "llmCostUsd": 0.036134,
+  "finishedAt": "2026-12-06T12:21:11.943Z",
+  "ok": true
+}

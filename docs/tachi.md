@@ -41,15 +41,15 @@ Code: [`contracts/src/TachiCampaignEscrow.sol`](../contracts/src/TachiCampaignEs
 
 ### The agent loop with the real verifier (`apps/agent/scripts/tachi-e2e.mjs --send`)
 
-<!-- Filled in from docs/progress/runs/tachi-e2e.json after the owner's run. -->
+Run on 2026-12-06, 8 of 8 checks passed. Full record: `docs/progress/runs/tachi-e2e.json`.
 
 | Step | Result | Transaction |
 | --- | --- | --- |
-| Developer funds campaign #_TBD_ (10 tUSDC) | _TBD_ | _TBD_ |
-| Tester stakes the 0.5 tUSDC bond | _TBD_ | _TBD_ |
-| Real bug: report fee, verdict REPRODUCED (_severity TBD_), payout | _TBD_ | _TBD_ |
-| Fake report: report fee, verdict NOT_REPRODUCED, slash 0.10 | _TBD_ | _TBD_ |
-| **Rejected:** the tester calls `payout` itself, reverted `NotAgent` | _TBD_ | _TBD_ |
+| Developer funds campaign #2 (10 tUSDC) | success | [01f7d640…](https://signet.tachibtcscan.com/tx/01f7d640af96e338ce2da4dee866e7c77f10f645ce7a6271a36994742369dc77) |
+| Tester stakes the 0.5 tUSDC bond | success | [7f856749…](https://signet.tachibtcscan.com/tx/7f856749201da5312238fc227dfc5ed196b6abeb7396ded0bda616d086965421) |
+| Real bug: report fee, verdict REPRODUCED (medium), payout 2 tUSDC | success | fee [07c693f6…](https://signet.tachibtcscan.com/tx/07c693f6095ee12baa95306dc7942cd52198256418454ad70cbae72f5e7f8d55), payout [116809ea…](https://signet.tachibtcscan.com/tx/116809ead5e3a0ab1fa0830d0efc76210953a764e6aa372aea66b63712f9d58b) |
+| Fake report: report fee, verdict NOT_REPRODUCED, slash 0.10 | success | fee [682335f0…](https://signet.tachibtcscan.com/tx/682335f078fa1194764307ad742885d892444bbacb66ed936f6f6fab7c07c77c), slash [59dab6f2…](https://signet.tachibtcscan.com/tx/59dab6f28a58c089d7fe929a68147dc8bd5d1a01647dcf29b4b691942901b96d) |
+| **Rejected:** the tester calls `payout` itself, reverted `NotAgent` | reverted | [4df8615b…](https://signet.tachibtcscan.com/tx/4df8615b1ecf02542bf6feee4a47689baa6b6960191fa430745cdbea4a9c79fc) |
 
 ## What the agent does on its own
 
