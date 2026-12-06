@@ -1,9 +1,9 @@
 // What the agent saw when it checked one report: the two step traces side by side, its screenshot, errors and money.
 import type { ReactNode } from "react";
-import { HashScanLink, Usdc, VerdictTag } from "@/components/ui";
+import { HashScanLink, Mono, VerdictTag } from "@/components/ui";
 import { hashscanTxId, pairSteps, type Report } from "@/lib/developer-api";
 import type { Net } from "@/lib/network";
-import { plainOutcome } from "@/lib/reports";
+import { plainOutcome, usdcText } from "@/lib/reports";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
@@ -12,6 +12,7 @@ export function Evidence({
   net,
   apiBase,
   paidUsdc,
+  tableUsdc,
   verdictsTopicId,
   duplicateTitle,
   onShowReport,
@@ -20,6 +21,7 @@ export function Evidence({
   net: Net;
   apiBase: string | null;
   paidUsdc: number;
+  tableUsdc: number;
   verdictsTopicId?: string;
   duplicateTitle?: string;
   onShowReport: (id: string) => void;
@@ -41,7 +43,7 @@ export function Evidence({
           <VerdictTag verdict={report.verdict} severity={report.verdict === "REPRODUCED" ? report.severity : undefined} />
           {report.reviewedBy === "developer" ? <span className="text-[13px] text-dim">decided by you</span> : null}
         </div>
-        <p className="text-sm text-mute">{plainOutcome({ ...report, paidUsdc })}</p>
+        <p className="text-sm text-mute">{plainOutcome({ ...report, paidUsdc, tableUsdc })}</p>
       </header>
 
       <section className="grid gap-3 sm:grid-cols-2">
@@ -140,7 +142,7 @@ export function Evidence({
         <span className="text-mute">
           {paidUsdc > 0 ? (
             <>
-              Paid <Usdc amount={paidUsdc} /> to the tester.
+              Paid <Mono>{usdcText(paidUsdc)}</Mono> to the tester.
             </>
           ) : report.verdict === "NOT_REPRODUCED" ? (
             "The tester was not paid and lost 0.10 USDC of their bond."

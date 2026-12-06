@@ -12,6 +12,7 @@ import {
   isLive,
   paidToTesters,
   reportPaidUsdc,
+  reportTableUsdc,
   sessionLength,
   sessionOutcome,
   sessionPaidUsdc,
@@ -20,7 +21,7 @@ import {
   type Report,
 } from "@/lib/developer-api";
 import { withNet, type Net } from "@/lib/network";
-import { groupReports, plainOutcome, splitBudget, type Tone } from "@/lib/reports";
+import { groupReports, plainOutcome, splitBudget, usdcText, type Tone } from "@/lib/reports";
 import { BudgetSplit } from "./budget-split";
 import { Evidence } from "./evidence";
 import { HowItWorks } from "./how-it-works";
@@ -214,6 +215,7 @@ export function CampaignView({
                   net={proofNet ?? net}
                   apiBase={apiBase}
                   paidUsdc={reportPaidUsdc(campaign, selected)}
+                  tableUsdc={reportTableUsdc(campaign, selected)}
                   verdictsTopicId={agent?.verdictsTopicId}
                   duplicateTitle={reports.find((r) => r.id === selected.duplicateOf)?.title}
                   onShowReport={showReport}
@@ -317,6 +319,7 @@ function ReportGroup({
         <ul>
           {reports.map((r) => {
             const paid = reportPaidUsdc(campaign, r);
+            const tableUsdc = reportTableUsdc(campaign, r);
             const on = r.id === selectedId;
             return (
               <li key={r.id} className="border-b border-line last:border-b-0">
@@ -331,12 +334,12 @@ function ReportGroup({
                 >
                   <span className="font-medium">{r.title}</span>
                   <span className={cx("font-mono text-[13px]", paid ? "text-ok" : r.verdict === "NOT_REPRODUCED" ? "text-no" : "text-mute")}>
-                    {paid ? `+${paid.toFixed(2)} USDC` : r.verdict === "NOT_REPRODUCED" ? "bond -0.10" : ""}
+                    {paid ? `+${usdcText(paid)}` : r.verdict === "NOT_REPRODUCED" ? "bond -0.10" : ""}
                   </span>
                   <span className="col-span-2">
                     <VerdictTag verdict={r.verdict} severity={r.verdict === "REPRODUCED" ? r.severity : undefined} />
                   </span>
-                  <span className="col-span-2 text-[13px] text-mute">{plainOutcome({ ...r, paidUsdc: paid })}</span>
+                  <span className="col-span-2 text-[13px] text-mute">{plainOutcome({ ...r, paidUsdc: paid, tableUsdc })}</span>
                 </button>
               </li>
             );

@@ -27,6 +27,8 @@ import {
   pairSteps,
   paidToTesters,
   reportPaidUsdc,
+  reportTableUsdc,
+  cappedPaidUsdc,
   reviewErrorText,
   sessionLength,
   sessionOutcome,
@@ -62,6 +64,24 @@ test("paidToTesters matches the live testnet run: high bug + reviewed low bug + 
   const sessions = [session({ verdict: "ACCEPTED", payoutTx: "z" }), session({ verdict: "REJECTED" }), session({ verdict: "ACCEPTED" })];
   assert.equal(paidToTesters(campaign, reports, sessions), 4.25);
   assert.equal(reportPaidUsdc(campaign, reports[3]), 0);
+});
+
+test("reportPaidUsdc uses what was really paid: the API field, else the budget-low note, else the table", () => {
+  const capped = report({
+    verdict: "REPRODUCED",
+    severity: "high",
+    payoutTx: "x",
+    reason: "Checkout is broken. (budget low: paid 0.863636 of 3 USDC)",
+  });
+  assert.equal(cappedPaidUsdc(capped.reason), 0.863636);
+  assert.equal(cappedPaidUsdc("The agent saw it."), null);
+  assert.equal(reportPaidUsdc(campaign, capped), 0.863636);
+  assert.equal(reportPaidUsdc(campaign, { ...capped, paidUsdc: 0.5 }), 0.5);
+  assert.equal(reportPaidUsdc(campaign, { ...capped, reason: "ok" }), 3);
+  assert.equal(reportPaidUsdc(campaign, report({ verdict: "DUPLICATE", paidUsdc: 0 })), 0);
+  assert.equal(reportTableUsdc(campaign, capped), 3);
+  assert.equal(reportTableUsdc(campaign, report({ verdict: "NOT_REPRODUCED", severity: "high" })), 0);
+  assert.equal(paidToTesters(campaign, [capped], []), 0.863636);
 });
 
 test("isLive goes by the end time because the API keeps FUNDED until the refund runs", () => {

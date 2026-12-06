@@ -11,7 +11,10 @@ export type ReportLike = {
   severity?: Severity;
   reason?: string;
   reviewedBy?: "agent" | "developer";
+  /** What the tester was really paid for this report (may be less than the payout table when the budget ran low). */
   paidUsdc?: number;
+  /** What the campaign's payout table says this report's severity is worth. */
+  tableUsdc?: number;
   moneyError?: string;
 };
 
@@ -33,19 +36,34 @@ export const VERDICT_TONE: Record<Verdict, Tone> = {
   DUPLICATE: "mute",
 };
 
-const usdc = (n: number) => `${n.toFixed(2)} USDC`;
+/** Rounds to whole micro-USDC (USDC has 6 decimals on Hedera), dropping float noise such as 0.9999996000000001. */
+export const toMicro = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/** Decimals needed to show an amount exactly: at least 2, at most 6. */
+export function decimalsFor(n: number): number {
+  const v = toMicro(Math.abs(n));
+  for (let d = 2; d < 6; d++) if (Math.abs(Math.round(v * 10 ** d) - v * 10 ** d) < 1e-6) return d;
+  return 6;
+}
+
+/** "3.00", "0.863636": two decimals unless that would hide part of the amount. */
+export const amountText = (n: number, decimals = decimalsFor(n)) => toMicro(n).toFixed(decimals);
+export const usdcText = (n: number) => `${amountText(n)} USDC`;
+const usdc = usdcText;
 
 /** One sentence a first-time developer can act on: what the agent found and what happened to the money. */
 export function plainOutcome(r: ReportLike): string {
   switch (r.verdict) {
     case "PENDING":
       return "The agent is repeating the tester's steps in its own browser. This usually takes under a minute.";
-    case "REPRODUCED":
+    case "REPRODUCED": {
       if (r.moneyError) return "The agent saw the bug, but the payment did not go through. It needs a manual look.";
       if (!r.paidUsdc) return "The agent saw the bug, but the budget was used up, so the tester was not paid.";
+      const capped = r.tableUsdc != null && toMicro(r.paidUsdc) < toMicro(r.tableUsdc);
       return `The agent saw the bug too. The tester was paid ${usdc(r.paidUsdc)} from your budget${
         r.reviewedBy === "developer" ? " after your review" : ""
-      }.`;
+      }.${capped ? ` That is less than the ${usdc(r.tableUsdc!)} in your payout table, because the budget was running low.` : ""}`;
+    }
     case "NOT_REPRODUCED":
       return r.reviewedBy === "developer"
         ? "You rejected this report. The tester lost 0.10 USDC of their bond."
@@ -79,9 +97,14 @@ export type BudgetSplit = { paidToTesters: number; fees: number; left: number; t
  * Fees are whatever was spent that did not reach testers. Values are clamped so the parts never exceed the total.
  */
 export function splitBudget(budgetUsdc: number, spentUsdc: number, paidToTestersUsdc: number): BudgetSplit {
-  const total = Math.max(budgetUsdc, 0);
-  const spent = Math.min(Math.max(spentUsdc, 0), total);
-  const paidToTesters = Math.min(Math.max(paidToTestersUsdc, 0), spent);
-  const round = (n: number) => Math.round(n * 1e6) / 1e6;
-  return { paidToTesters: round(paidToTesters), fees: round(spent - paidToTesters), left: round(total - spent), total };
+  // Work in whole micro-USDC so the three parts add up to the total exactly once printed.
+  const total = toMicro(Math.max(budgetUsdc, 0));
+  const spent = Math.min(toMicro(Math.max(spentUsdc, 0)), total);
+  const paidToTesters = Math.min(toMicro(Math.max(paidToTestersUsdc, 0)), spent);
+  return { paidToTesters, fees: toMicro(spent - paidToTesters), left: toMicro(total - spent), total };
+}
+
+/** One number of decimals for every part of a split, enough to show each exactly, so the printed parts add up. */
+export function splitDecimals(s: BudgetSplit): number {
+  return Math.max(decimalsFor(s.paidToTesters), decimalsFor(s.fees), decimalsFor(s.left), decimalsFor(s.total));
 }

@@ -48,6 +48,12 @@ export type Report = {
   payoutTx?: string;
   hcsSeq?: number;
   moneyError?: string;
+  /** What the tester was really paid. Newer API only; older reports fall back to the reason text and the payout table. */
+  paidUsdc?: number;
+  /** The report fee really charged, 0 when none. Newer API only. */
+  feeChargedUsdc?: number;
+  /** When the report was sent, if the API says. */
+  createdAt?: string;
 };
 
 export type Session = {
@@ -79,10 +85,25 @@ export const DEFAULT_FEES: AgentInfo["fees"] = { payoutFeeRate: 0.1, reportFeeUs
 /** A session needs this many recorded events before the agent reviews it for the session reward (apps/api). */
 export const MIN_EVENTS_FOR_SESSION_REVIEW = 20;
 
-/** What a report paid the tester, worked out from the campaign's payout table. Nothing unless a payout went through. */
-export function reportPaidUsdc(c: Pick<Campaign, "payouts">, r: Pick<Report, "verdict" | "severity" | "payoutTx">): number {
+/** The amount in the agent's note "budget low: paid 0.863636 of 3 USDC", or null when the payout was not capped. */
+export function cappedPaidUsdc(reason: string | undefined): number | null {
+  const m = /budget low: paid (\d+(?:\.\d+)?) of/.exec(reason ?? "");
+  return m ? Number(m[1]) : null;
+}
+
+/** What the payout table says a report's severity is worth; 0 unless it was reproduced. */
+export function reportTableUsdc(c: Pick<Campaign, "payouts">, r: Pick<Report, "verdict" | "severity">): number {
+  return r.verdict === "REPRODUCED" && r.severity ? (c.payouts.bug[r.severity] ?? 0) : 0;
+}
+
+/**
+ * What a report really paid the tester. The API's `paidUsdc` when it has one; otherwise, for older reports, the capped
+ * amount from the agent's "budget low" note, else the payout table. Nothing unless a payout went through.
+ */
+export function reportPaidUsdc(c: Pick<Campaign, "payouts">, r: Pick<Report, "verdict" | "severity" | "payoutTx" | "paidUsdc" | "reason">): number {
+  if (typeof r.paidUsdc === "number" && Number.isFinite(r.paidUsdc)) return Math.max(r.paidUsdc, 0);
   if (r.verdict !== "REPRODUCED" || !r.payoutTx || !r.severity) return 0;
-  return c.payouts.bug[r.severity] ?? 0;
+  return cappedPaidUsdc(r.reason) ?? reportTableUsdc(c, r);
 }
 
 export function sessionPaidUsdc(c: Pick<Campaign, "payouts">, s: Pick<Session, "verdict" | "payoutTx">): number {

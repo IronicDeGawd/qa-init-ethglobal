@@ -1,10 +1,7 @@
 // The budget as one bar: what reached testers, what the agent took as fees, what is left.
-import type { BudgetSplit as Split } from "@/lib/reports";
-import { Usdc } from "@/components/ui";
+import { amountText, splitDecimals, type BudgetSplit as Split } from "@/lib/reports";
 
 const pct = (part: number, total: number) => (total > 0 ? (part / total) * 100 : 0);
-/** Two decimals unless that would hide a fraction of a cent (fees are 0.05 per report plus 10%), so the parts add up. */
-const amount = (n: number) => (Math.abs(Math.round(n * 100) - n * 100) < 1e-6 ? n.toFixed(2) : n.toFixed(3));
 
 const PARTS = [
   { key: "paidToTesters", label: "Paid to testers", swatch: "bg-ok" },
@@ -21,6 +18,9 @@ export function BudgetSplit({
   feeNote: string;
   endNote: string;
 }) {
+  // Every part uses the same decimals, enough to show each exactly (a capped payout can be 0.863636), so they add up.
+  const d = splitDecimals(split);
+  const amount = (n: number) => amountText(n, d);
   const label = `${amount(split.paidToTesters)} paid to testers, ${amount(split.fees)} in fees, ${amount(split.left)} left of ${amount(split.total)} USDC`;
   return (
     <section className="rounded-xl border border-line bg-panel" aria-labelledby="budget-h">
@@ -29,7 +29,10 @@ export function BudgetSplit({
           Your budget
         </h2>
         <span>
-          <Usdc amount={split.total} /> in escrow
+          <span translate="no" className="font-mono">
+            {amount(split.total)} USDC
+          </span>{" "}
+          in escrow
         </span>
       </header>
       <div className="flex flex-col gap-4 px-4 py-4 sm:px-5">
