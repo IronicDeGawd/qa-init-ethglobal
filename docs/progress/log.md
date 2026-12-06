@@ -95,5 +95,11 @@ Times IST, Sat 2026-12-05. Commit hashes on `main`.
 - Not verified: the publish-failure and crash-recovery paths live (unit tests only), bond staking and campaign funding with a real wallet, any mainnet payment by the agent.
 - Open from the audit, listed in the README: campaign registration does not prove the caller controls the funding account; the demo's bot check uses Cloudflare's test keys.
 
+## Sunday 2026-12-06: logo, and a wallet run of the web app on testnet (14:15–17:55)
+- Logo (PRs #23, #24): square brackets around a pixel tick, as the header mark, tab icons and share image.
+- Web app driven by a script with an injected wallet on testnet (`apps/agent/scripts/web-wallet-e2e.mjs`, a throwaway account): the install check, wallet connect and the USDC allowance step work through the site's own wallet code (tx `0x32b7dbf6…55fe`).
+- Not reached in that run: creating the campaign, staking a bond and the developer's Pay button. The testnet agent account ran short of test HBAR for the setup; the run resumes after a faucet top-up.
+- Still not verified: any mainnet payment by the agent.
+
 ## Saturday 2026-12-05, late
 - 18:36 check: HIP-1215 auto-refund ran on mainnet. Campaign #1 Ended, 1.25 USDC returned to the developer, float cost ~0.10 HBAR. Full mainnet lifecycle (fund → verify → pay/slash → HCS → refund) proven.
