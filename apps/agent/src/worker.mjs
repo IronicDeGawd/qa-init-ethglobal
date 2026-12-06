@@ -31,6 +31,7 @@ async function bookLlm(calls, note, ctx, opts) {
 
 /** When a job fails part-way, its treasury payments already happened on-chain: book them, then fail as before. */
 const bookPaidThenThrow = (calls, note, ctx) => async (e) => {
+  if (e?.paidCall) calls.push(e.paidCall); // the treasury was paid but sent no answer
   await bookLlm(calls, `${note} (job failed)`, ctx, { paidOnly: true }).catch((err) => console.error(`could not book paid LLM calls: ${err.message}`));
   throw e;
 };
